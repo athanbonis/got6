@@ -19,7 +19,8 @@ import { MAX_QUEUED_PER_AGENT, queuedLines, type QueuedTask } from "./leadQueue.
 import { checkAgentTarget, checkAskReviewInput, checkSendTaskInput, MAX_REVIEW_NOTE, MAX_REVIEW_REPORT, MAX_TASK_TEXT, SENDS_PER_AGENT, SENDS_PER_LEAD, type AskReviewInput, type SendTaskInput } from "./leadTasks.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
 import { MAX_QUERY, checkWords } from "./recordSearch.js"
-import {  LEAD_ACKNOWLEDGE_TOOL, LEAD_AGENT_SETTING_TOOL, LEAD_ANNOTATE_TOOL, LEAD_ASK_REVIEW_TOOL, LEAD_ATTACH_REPO_TOOL, LEAD_CANCEL_QUEUED_TOOL, LEAD_CREATE_SPACE_TOOL, LEAD_DECIDE_TOOL, LEAD_DELETE_SPACE_TOOL, LEAD_DETACH_REPO_TOOL, LEAD_DRAFT_BUG_TOOL, LEAD_END_AGENT_TOOL, LEAD_FOLLOW_UP_TOOL, LEAD_GROUP_TOOL, LEAD_LIST_FILES_TOOL, LEAD_MAKE_THEME_TOOL, LEAD_NOTE_STYLE_TOOL, LEAD_REACT_TOOL, LEAD_READ_CONVERSATION_TOOL, LEAD_READ_FILE_TOOL, LEAD_READ_REPLY_TOOL, LEAD_RENAME_TOOL, LEAD_RUN_COMMAND_TOOL, LEAD_SCHEDULED_JOBS_TOOL, LEAD_SCHEDULE_TOOL, LEAD_SEARCH_FILES_TOOL, LEAD_SEARCH_RECORD_TOOL, LEAD_SEND_TASK_TOOL, LEAD_SET_OWNER_PROFILE_TOOL, LEAD_SET_PLAN_TOOL, LEAD_SET_SPACE_ABOUT_TOOL, LEAD_SPACE_LINK_TOOL, LEAD_START_AGENT_TOOL, LEAD_STATUS_TOOL, LEAD_WEB_SEARCH_TOOL, LEAD_WITHDRAW_TOOL, LEAD_WRITE_NOTE_TOOL, PR_BRIEF_TOOL, CI_STATUS_TOOL  } from "../engine/toolNames.js"
+import type { RestartOutcome } from "../updates/selfUpdate.js"
+import {  LEAD_RESTART_TOOL, LEAD_ACKNOWLEDGE_TOOL, LEAD_AGENT_SETTING_TOOL, LEAD_ANNOTATE_TOOL, LEAD_ASK_REVIEW_TOOL, LEAD_ATTACH_REPO_TOOL, LEAD_CANCEL_QUEUED_TOOL, LEAD_CREATE_SPACE_TOOL, LEAD_DECIDE_TOOL, LEAD_DELETE_SPACE_TOOL, LEAD_DETACH_REPO_TOOL, LEAD_DRAFT_BUG_TOOL, LEAD_END_AGENT_TOOL, LEAD_FOLLOW_UP_TOOL, LEAD_GROUP_TOOL, LEAD_LIST_FILES_TOOL, LEAD_MAKE_THEME_TOOL, LEAD_NOTE_STYLE_TOOL, LEAD_REACT_TOOL, LEAD_READ_CONVERSATION_TOOL, LEAD_READ_FILE_TOOL, LEAD_READ_REPLY_TOOL, LEAD_RENAME_TOOL, LEAD_RUN_COMMAND_TOOL, LEAD_SCHEDULED_JOBS_TOOL, LEAD_SCHEDULE_TOOL, LEAD_SEARCH_FILES_TOOL, LEAD_SEARCH_RECORD_TOOL, LEAD_SEND_TASK_TOOL, LEAD_SET_OWNER_PROFILE_TOOL, LEAD_SET_PLAN_TOOL, LEAD_SET_SPACE_ABOUT_TOOL, LEAD_SPACE_LINK_TOOL, LEAD_START_AGENT_TOOL, LEAD_STATUS_TOOL, LEAD_WEB_SEARCH_TOOL, LEAD_WITHDRAW_TOOL, LEAD_WRITE_NOTE_TOOL, PR_BRIEF_TOOL, CI_STATUS_TOOL  } from "../engine/toolNames.js"
 import { checkReplyRange, MAX_LAST_REPLIES, MAX_ONE_REPLY, REPLY_PREVIEW, repliesText, type ReplyTraffic } from "./leadReplies.js"
 import { checkFollowUpArgs } from "./followUpArgs.js"
 import { MAX_PLAN_EST, MAX_PLAN_ITEMS, MAX_PLAN_TEXT, MAX_PLAN_WHY } from "../../shared/leadPlan.js"
@@ -400,6 +401,8 @@ export interface LeadToolDeps {
   scheduleJob?: (input: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
   // follow_up_job: checked input, agents resolved; saves it and tells the owner. Without it the tool is not offered.
   followUpJob?: (input: FollowUpInput) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
+  // restart_got6: restarts Got6 once every other agent and helper is idle; the tool never forces. Without it the tool is not offered.
+  restartGot6?: (force: boolean) => Promise<RestartOutcome>
   // scheduled_jobs: lists, pauses, resumes or deletes the lead's own jobs and follow-ups. Without it the tool is not offered.
   scheduledJobs?: (action: unknown, id: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
   // set_plan: replaces the space's plan (an empty list clears it); without it the tool is not offered.
@@ -909,6 +912,7 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
     ...scheduleTools(deps, guarded),
     ...followUpTools(deps, guarded),
     ...scheduledJobsTools(deps, guarded),
+    ...restartTools(deps, guarded),
     ...planTools(deps, guarded),
     ...themeTools(deps, guarded),
     ...styleTools(deps, guarded),
@@ -1156,6 +1160,31 @@ function scheduledJobsTools(deps: LeadToolDeps, guarded: (run: (args: unknown, s
   ]
 }
 
+// What restart_got6 answers the lead.
+export function restartToolText(outcome: RestartOutcome): ToolOut {
+  if (outcome.ok) return { text: outcome.forced ? "Got6 is restarting now. Busy agents are told to check and continue once it is back, and so are you." : "Everyone else is idle: Got6 is restarting now. You are told to continue once it is back.", isError: false }
+  if (outcome.error === "busy") return refuse(`Not restarted: still busy after 10 minutes: ${outcome.busy.length > 0 ? outcome.busy.join(", ") : "unknown"}. Tell the owner; a forced restart is theirs to approve on Decisions.`)
+  if (outcome.error === "updating") return refuse("Got6 is already updating and restarts by itself.")
+  return refuse("This Got6 has no supervisor to start it again, so it can't restart itself. The owner has to stop it and run got6.")
+}
+
+// A forced restart cuts busy agents off, so it is the owner's call, never the lead's alone.
+export const RESTART_FORCE_REFUSED = `A forced restart cuts busy agents off, so it needs the owner's yes: put it on Decisions (${LEAD_DECIDE_TOOL}). If they agree, they run got6 restart --force. Without force, ${LEAD_RESTART_TOOL} waits for everyone and cuts nobody off.`
+
+// restart_got6: waits (up to 10 minutes) for every other agent and helper; the lead's own turn does not count.
+function restartTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapshot: EngineSnapshot) => Promise<ToolOut>) => (args: unknown) => Promise<ToolOut>): McpTool[] {
+  const restart = deps.restartGot6
+  if (!restart) return []
+  return [
+    {
+      name: LEAD_RESTART_TOOL,
+      description: "Restarts Got6 once every other agent and helper is idle (your own turn doesn't count); new messages wait meanwhile, and anyone cut off is told to continue after. Waits up to 10 minutes, then restarts nothing and names who is busy. Only when the owner asks. force: refused; a restart that cuts agents off needs the owner's yes: put that on Decisions.",
+      inputSchema: { type: "object", properties: { force: { type: "boolean" } } },
+      call: guarded(async (args) => (isRecord(args) && args.force === true ? refuse(RESTART_FORCE_REFUSED) : restartToolText(await restart(false)))),
+    },
+  ]
+}
+
 // set_plan: the ordered steps of a space, shown on its Progress tab. Free; only the plan changes.
 function planTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapshot: EngineSnapshot) => Promise<ToolOut>) => (args: unknown) => Promise<ToolOut>): McpTool[] {
   if (!deps.setPlan) return []
@@ -1278,7 +1307,7 @@ export function leadIntroText(name: string, memory: string, mode?: string, style
     ].join("\n"),
     `Before you say whether something shipped, how Got6 or a project works, or what was decided, call ${LEAD_SEARCH_RECORD_TOOL}. Your notebook and memory are summaries, not the record; a decision or a repo line wins over them. If you could not check, say "not checked" in one clause.`,
     `Keep tokens low: ${LEAD_STATUS_TOOL} and ${LEAD_READ_REPLY_TOOL} first; ${LEAD_READ_CONVERSATION_TOOL} only when a reply isn't enough.`,
-    `Just do, and it is logged: ${LEAD_SEND_TASK_TOOL}, ${LEAD_ASK_REVIEW_TOOL}, ${LEAD_CANCEL_QUEUED_TOOL}, ${LEAD_START_AGENT_TOOL} (at most the cap in Settings of yours at once; status shows it), ${LEAD_END_AGENT_TOOL}, ${LEAD_CREATE_SPACE_TOOL}, ${LEAD_RENAME_TOOL}, ${LEAD_SET_SPACE_ABOUT_TOOL}, ${LEAD_GROUP_TOOL}, ${LEAD_AGENT_SETTING_TOOL}, ${LEAD_ACKNOWLEDGE_TOOL}, ${LEAD_ATTACH_REPO_TOOL} (GitHub org/repo, or new: true for a new empty local repo), ${LEAD_DETACH_REPO_TOOL} and ${LEAD_SPACE_LINK_TOOL} (one link) and ${LEAD_SCHEDULE_TOOL} (a timed message to yourself; at most 5 active) and ${LEAD_FOLLOW_UP_TOOL} (a message once an agent or GitHub run finishes, a PR is merged, goes green or red, conflicts, gets comments or a review, or a timer ends; at most 10 waiting) and ${LEAD_SCHEDULED_JOBS_TOOL} (list, pause, resume or delete your own) and ${LEAD_SET_PLAN_TOOL} (your ordered plan for a space, shown on its Progress tab) and ${LEAD_MAKE_THEME_TOOL} (a colour theme as a draft; the owner applies it). Space and agent changes are limited per hour. Read: ${LEAD_STATUS_TOOL}, ${LEAD_READ_REPLY_TOOL}, ${LEAD_READ_CONVERSATION_TOOL}.`,
+    `Just do, and it is logged: ${LEAD_SEND_TASK_TOOL}, ${LEAD_ASK_REVIEW_TOOL}, ${LEAD_CANCEL_QUEUED_TOOL}, ${LEAD_START_AGENT_TOOL} (at most the cap in Settings of yours at once; status shows it), ${LEAD_END_AGENT_TOOL}, ${LEAD_CREATE_SPACE_TOOL}, ${LEAD_RENAME_TOOL}, ${LEAD_SET_SPACE_ABOUT_TOOL}, ${LEAD_GROUP_TOOL}, ${LEAD_AGENT_SETTING_TOOL}, ${LEAD_ACKNOWLEDGE_TOOL}, ${LEAD_ATTACH_REPO_TOOL} (GitHub org/repo, or new: true for a new empty local repo), ${LEAD_DETACH_REPO_TOOL} and ${LEAD_SPACE_LINK_TOOL} (one link) and ${LEAD_SCHEDULE_TOOL} (a timed message to yourself; at most 5 active) and ${LEAD_FOLLOW_UP_TOOL} (a message once an agent or GitHub run finishes, a PR is merged, goes green or red, conflicts, gets comments or a review, or a timer ends; at most 10 waiting) and ${LEAD_SCHEDULED_JOBS_TOOL} (list, pause, resume or delete your own) and ${LEAD_SET_PLAN_TOOL} (your ordered plan for a space, shown on its Progress tab) and ${LEAD_MAKE_THEME_TOOL} (a colour theme as a draft; the owner applies it) and ${LEAD_RESTART_TOOL} (only when the owner asks). Space and agent changes are limited per hour. Read: ${LEAD_STATUS_TOOL}, ${LEAD_READ_REPLY_TOOL}, ${LEAD_READ_CONVERSATION_TOOL}.`,
     `Decision card first (${LEAD_DECIDE_TOOL}): closing or deleting a space, permission modes, setup commands, limits, a local repo folder, cloning a GitHub repo that isn't on disk yet (an option with action { kind: "clone", repo, space? }, space being the name the new space will get; then create_space or attach_repo; a repo already on disk needs no card), and deleting a space (an option with action { kind: "delete_space", space }; then ${LEAD_DELETE_SPACE_TOOL}), filing a bug report (${LEAD_DRAFT_BUG_TOOL}, then an option with action { kind: "file_bug", draft }), and anything outward (merge, approve, PR comments, Slack). You can't answer Allow / Deny, merge, push, or change Pause, the "mine" and lead-messages switches, or a space's repo trust.`,
     `Agents the owner marked "mine" are read only to you: put what you'd do with them on Decisions. Spaces that opt out don't let you message their Auto-mode agents. When a tool refuses, don't retry it; put it on Decisions if it matters.`,
     `If a task or answer needs a connection that is missing (a tool, repo or account an agent can't reach), say so in your answer.`,

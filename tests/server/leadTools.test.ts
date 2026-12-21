@@ -5,7 +5,8 @@ import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { createMemoryLeadDesk } from "../../src/server/lead/leadDesk.js"
 import { newStatusMemory, DIGEST_MEMORY_MS, MAX_DIGEST_TEXT } from "../../src/server/lead/statusDigest.js"
 import { REPLY_INSTRUCTION } from "../../src/shared/types.js"
-import { findAgent, jobsLine, LEAD_FRAMING, leadIntroText, leadMcpTools, leadStatusText, MAX_REPLY_TEXT, MAX_STATUS_TEXT, PAUSED_TEXT, statusText, type LeadToolDeps } from "../../src/server/lead/leadTools.js"
+import { findAgent, jobsLine, LEAD_FRAMING, leadIntroText, leadMcpTools, leadStatusText, MAX_REPLY_TEXT, MAX_STATUS_TEXT, PAUSED_TEXT, RESTART_FORCE_REFUSED, statusText, type LeadToolDeps } from "../../src/server/lead/leadTools.js"
+import type { RestartOutcome } from "../../src/server/updates/selfUpdate.js"
 import { LEAD_TOOL_NAMES } from "../../src/server/engine/toolNames.js"
 import { QUIET_MARKER } from "../../src/shared/quietReply.js"
 
@@ -503,4 +504,19 @@ test("decide with a set adds every question at once, refuses actions in a set, a
   const action = await call("decide", { ...first, title: "Other set?", set: { title: "x", more: [{ ...more[0], options: [{ label: "Yes", action: { type: "send_task" } }, "No"] }] } })
   expect(action.isError).toBe(true)
   expect((await call("decide", { ...first, title: "Another?", set: { title: "", more } })).isError).toBe(true)
+})
+
+test("restart_got6: waits without force, refuses force to Decisions, and names who is busy when the wait ran out", async () => {
+  const asked: boolean[] = []
+  let outcome: RestartOutcome = { ok: false, error: "busy", busy: ["alpha", "beta"] }
+  const list = leadMcpTools(deps({ restartGot6: async (force) => (asked.push(force), outcome) }))
+  const call = (args: unknown) => list.find((tool) => tool.name === "restart_got6")!.call(args)
+  expect(await call({})).toEqual({ text: "Not restarted: still busy after 10 minutes: alpha, beta. Tell the owner; a forced restart is theirs to approve on Decisions.", isError: true })
+  outcome = { ok: true, forced: false }
+  // Force from the lead never runs: it goes to the owner on Decisions.
+  expect(await call({ force: true })).toEqual({ text: RESTART_FORCE_REFUSED, isError: true })
+  expect(RESTART_FORCE_REFUSED).toContain("Decisions")
+  expect((await call({ force: "yes" })).isError).toBe(false)
+  expect(asked).toEqual([false, false])
+  expect(tools().list.some((tool) => tool.name === "restart_got6")).toBe(false)
 })

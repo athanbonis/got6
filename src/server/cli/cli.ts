@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises"
+import { request as httpRequest } from "node:http"
 import type { HooksView } from "../../shared/firstRun.js"
 import { oldEntries, setupItemLabel, undoSetup, type SetupItem, type SetupScripts } from "../engine/claude/installHook.js"
 import { parseServerInfo } from "../core/instance.js"
@@ -10,13 +11,14 @@ export type Command =
   | { kind: "status"; settingsPath: string | null; json?: true }
   | { kind: "open" }
   | { kind: "update" }
+  | { kind: "restart"; force: boolean }
   | { kind: "service"; action: "on" | "off" | "status"; force: boolean }
   | { kind: "help" }
   | { kind: "version" }
   | { kind: "usage" }
 
 export const USAGE =
-  "Usage: got6 [start] [--no-open] [--no-setup] [--exit-with-stdin] | open | update | service on|off|status [--force] | setup [--yes] [settingsPath] | uninstall [settingsPath] | status [--json] [settingsPath] | --version | --help"
+  "Usage: got6 [start] [--no-open] [--no-setup] [--exit-with-stdin] | open | update | restart [--force] | service on|off|status [--force] | setup [--yes] [settingsPath] | uninstall [settingsPath] | status [--json] [settingsPath] | --version | --help"
 
 const START_FLAGS: readonly string[] = ["--no-open", "--no-setup", "--exit-with-stdin"]
 const ALIASES: Record<string, "setup" | "uninstall" | "status"> = {
@@ -42,6 +44,10 @@ export function parseCommand(argv: readonly string[]): Command {
     return { kind: "service", action, force: flags.length === 1 }
   }
   if (name === "update") return rest.length === 0 ? { kind: "update" } : { kind: "usage" }
+  if (name === "restart") {
+    if (rest.length > 1 || rest.some((arg) => arg !== "--force")) return { kind: "usage" }
+    return { kind: "restart", force: rest.length === 1 }
+  }
   if (name === "start" || name.startsWith("-")) {
     const flags = name === "start" ? rest : argv
     if (flags.some((arg) => !START_FLAGS.includes(arg))) return { kind: "usage" }
@@ -148,6 +154,57 @@ export async function requestOpen(serverFile: string): Promise<OpenResult> {
   } catch {
     return "failed"
   }
+}
+
+// `got6 restart`: what the running server answered, or null when it could not be asked.
+export type RestartAnswer = { status: number; body: unknown } | null
+export type PostJson = (port: number, path: string, headers: Record<string, string>, body: string) => Promise<RestartAnswer>
+
+// No time limit: the server answers once the others are free, up to ten minutes.
+export const postJson: PostJson = (port, path, headers, body) =>
+  new Promise((resolve) => {
+    const asked = httpRequest({ host: "127.0.0.1", port, path, method: "POST", headers: { ...headers, "content-type": "application/json", "content-length": String(Buffer.byteLength(body)) } }, (response) => {
+      let text = ""
+      response.setEncoding("utf8")
+      response.on("data", (chunk: string) => (text += chunk))
+      response.on("end", () => {
+        try {
+          resolve({ status: response.statusCode ?? 0, body: JSON.parse(text) as unknown })
+        } catch {
+          resolve({ status: response.statusCode ?? 0, body: null })
+        }
+      })
+      response.on("error", () => resolve(null))
+    })
+    asked.on("error", () => resolve(null))
+    asked.end(body)
+  })
+
+// Asks the running server to restart once every other agent and helper is free. except: the agent running this
+// command (its own turn is not waited for), from the GOT6_PANE_ID the agent's runs get.
+export async function requestRestart(serverFile: string, force: boolean, except: string | null, post: PostJson = postJson): Promise<RestartAnswer> {
+  try {
+    const info = parseServerInfo(await readFile(serverFile, "utf8"))
+    if (info === null) return null
+    return await post(info.port, "/api/restart-request", { "x-hook-token": info.hookToken }, JSON.stringify({ force, ...(except === null ? {} : { except }) }))
+  } catch {
+    return null
+  }
+}
+
+// What `got6 restart` prints, and its exit code.
+export function restartLines(answer: RestartAnswer): { code: number; lines: string[] } {
+  if (answer === null) return { code: 1, lines: ["The running Got6 did not answer. Try got6 status."] }
+  const body = typeof answer.body === "object" && answer.body !== null ? (answer.body as Record<string, unknown>) : {}
+  if (answer.status === 200 && body.ok === true) return { code: 0, lines: [body.forced === true ? "Got6 is restarting now; busy agents are told to continue once it is back." : "Everyone else is idle: Got6 is restarting now."] }
+  if (body.error === "busy") {
+    const busy = Array.isArray(body.busy) ? body.busy.filter((name): name is string => typeof name === "string") : []
+    return { code: 1, lines: [`Not restarted: still busy after 10 minutes: ${busy.length > 0 ? busy.join(", ") : "unknown"}.`, "Run got6 restart --force to restart anyway; they are told to continue after."] }
+  }
+  if (body.error === "updating") return { code: 1, lines: ["Got6 is already updating and will restart by itself."] }
+  if (body.error === "not_supported") return { code: 1, lines: ["This Got6 has no supervisor to start it again. Stop it and run got6."] }
+  if (answer.status === 403) return { code: 1, lines: ["The running Got6 refused the request. Try got6 status."] }
+  return { code: 1, lines: ["The running Got6 did not restart. Try got6 status."] }
 }
 
 // What `got6 status` reports. `got6 status --json` prints it as is, so an agent can check Got6 without looking at its

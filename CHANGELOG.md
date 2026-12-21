@@ -2,6 +2,11 @@
 
 ## v0.17.1
 
+### New
+
+- `got6 restart` and the lead's `restart_got6` tool restart Got6 once every other agent and helper is idle, holding new messages meanwhile. After 10 minutes they name who is still busy and don't restart; `got6 restart --force` restarts anyway; the lead can't force, it asks you on Decisions.
+- After any stop, crashes included, agents that were working are told once to check and continue, and the lead tells you who was cut off. A message on its way is sent again only if it surely never arrived; if unsure, the lead is told instead, so nothing runs twice.
+
 ### Changed
 
 - Lead replies: the bar that shows when you point at a reply, and the long-press menu on a phone, no longer repeat Read aloud and Copy when their icons already sit under it. Other replies keep both, and the phone menu keeps Select text.
@@ -9,6 +14,7 @@
 
 ### Fixed
 
+- Got6 no longer crashes at start when a message to an agent is due right away (the start waited on itself past its 10 second limit). The lead's restart note is now kept until it is sent.
 - Desktop: the mouse shows the normal arrow, and the hand only on things you can press.
 - Desktop: the message box and other fields are back to their normal text size. Phones and touch screens keep the larger text, so iOS does not zoom in.
 - Desktop: dialogs such as What's new, How Got6 works and Report a bug are centred boxes again, not full-width sheets. Phones and touch screens keep the sheets.

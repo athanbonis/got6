@@ -1,3 +1,4 @@
+import type { RestartOutcome } from "../updates/selfUpdate.js"
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { createTurnSpaces } from "./leadTurnSpaces.js"
 import { createTurnChecks } from "./turnChecks.js"
@@ -151,6 +152,8 @@ export interface LeadDeskRuntimeDeps {
   // The lead's schedule_job tool: makes the job (by the lead); without it the tool is not offered.
   // manage: the lead's scheduled_jobs tool (its own jobs and follow-ups); without it that tool is not offered.
   schedule?: { create: (raw: unknown) => { ok: true; job: Job } | { ok: false; error: string }; jobs?: () => readonly Job[]; manage?: ScheduledJobsApi }
+  // The lead's restart_got6 tool: restart when idle, not waiting for this lead's own turn; without it the tool is not offered.
+  restart?: (paneId: string, force: boolean) => Promise<RestartOutcome>
   // The lead's follow_up_job tool: saves the follow-up; without it the tool is not offered.
   followUp?: { create: (input: FollowUpInput) => { ok: true; followUp: FollowUp } | { ok: false; error: string } }
   // The lead's plans per space (set_plan); without it the tool is not offered.
@@ -172,6 +175,8 @@ export interface LeadDeskRuntimeDeps {
   done?: LeadDone
   // The wake's held state kept on disk; without it a restart forgets it.
   wakeState?: { initial: WakeState | null; save: (state: WakeState) => void }
+  // Agents Got6 tells to continue after a stop (restart/cutOff.ts); the restart note leaves them out.
+  cutOff?: () => ReadonlySet<string>
   // Steps not done on an agent's own list, for the stall watchdog; without it (or sends) no agent is nudged.
   openSteps?: (agent: SnapshotAgent) => number | null
   // The agent waits on a background job it started itself; the stall watchdog leaves it alone then.
@@ -326,6 +331,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
             .map((decision) => ({ paneId: decision.about.paneId as string, at: decision.delivery?.at ?? "" }))
             .concat(desk.data().sets.flatMap((set) => set.recipients.flatMap((recipient) => (recipient.about.paneId !== null && (recipient.delivery?.state === "sent" || recipient.delivery?.state === "unsure") ? [{ paneId: recipient.about.paneId, at: recipient.delivery.at }] : [])))),
         ...(sends.background ? { background: sends.background } : {}),
+        ...(deps.cutOff ? { cutOff: deps.cutOff } : {}),
         questions: {
           waiting: () =>
             desk
@@ -586,6 +592,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       followUpJob: deps.followUp ? followUpFor(paneId, deps.followUp.create) : undefined,
       jobs: deps.schedule?.jobs,
       scheduledJobs: deps.schedule?.manage ? scheduledJobsFor(deps.schedule.manage) : undefined,
+      restartGot6: deps.restart ? (force: boolean) => deps.restart?.(paneId, force) ?? Promise.resolve({ ok: false, error: "not_supported" } as const) : undefined,
       makeTheme: themeStore ? (input: unknown) => draftTheme(themeStore, input) : undefined,
       setOwnerProfile: ownerProfile ? (input: unknown) => setOwnerProfile(ownerProfile, input, record) : undefined,
       noteStyle: styleNotes ? (input: unknown) => noteStyle(styleNotes, noteLimiter, input) : undefined,

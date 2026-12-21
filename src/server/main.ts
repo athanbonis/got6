@@ -55,7 +55,7 @@ import { createProcessEngine } from "./engine/processEngine.js"
 import { createConnectionsStore, type ConnectionsStore } from "./settings/connectionsStore.js"
 import { createEngineCommandList, type EngineCommandList } from "./engine/engineCommandList.js"
 import { exitWhenClosed } from "./cli/stdinLifetime.js"
-import { parseCommand, requestOpen, setupLines, setupState, startLines, statusJson, statusLines, statusReport, uninstallLines, USAGE } from "./cli/cli.js"
+import { parseCommand, requestOpen, requestRestart, restartLines, setupLines, setupState, startLines, statusJson, statusLines, statusReport, uninstallLines, USAGE } from "./cli/cli.js"
 import { runService } from "./service/serviceCommand.js"
 import { mayOpenBrowser } from "./cli/browserOpen.js"
 import { realServiceDeps } from "./service/serviceWiring.js"
@@ -128,6 +128,8 @@ import { openExtensions } from "./extensions/extensions.js"
 import { openLeadDesk, type LeadDesk } from "./lead/leadDesk.js"
 import { openLeadDone } from "./lead/leadDone.js"
 import { openLeadWake } from "./lead/leadWakeStore.js"
+import { openOutbox } from "./restart/outbox.js"
+import { openCutOff } from "./restart/cutOff.js"
 import { openLeadQueue } from "./lead/leadQueueStore.js"
 import { openLeadPlans } from "./lead/leadPlans.js"
 import { openLimitWaits } from "./engine/limitWaitStore.js"
@@ -532,7 +534,9 @@ async function start(open: boolean, checkSettings: boolean, exitWithStdin: boole
   })
   // Phone access (opt-in): its setting, paired devices (token hashes only) and log.
   const phoneStore = await openPhoneStore(dir, (line) => console.log(`Phone access: ${line}`))
-  const app = buildApp({ record: { dataDir: dir }, phone: { store: phoneStore, interfaces: () => os.networkInterfaces() }, engineCommands, connections, spendCap, spendingNotices: (snapshot) => spending.check(spendingAgents(snapshot), { on: got6Settings.value("spendingOn") === true, perAgent: Number(got6Settings.value("spendingAgentTokens")), perSpace: Number(got6Settings.value("spendingSpaceTokens")), spaceLimitOf: (id) => { const space = snapshot.spaces.find((s) => s.id === id); return space === undefined ? null : spaceHomes.spendLimit(space) } }, Date.now()), bugReports, engine, guidanceSent: guidanceSentOf, store, poller, spaceHomes, profile, sessionKey, cookieName: cookieNameFor(dir), hookToken, webRoot, openLinks, signIn, agentSettings, usage, limitsHistory, images, worktrees, spaceGroups, readState, launch: spawnLauncher, findEditor: vsCodeFinder(process.platform, process.env, os.homedir()), managed: { root: resolveManagedRoot(), git: runGitClone }, fetchClone: async (folder) => fetchOutcome(await runUpdateStep("git", ["fetch", "origin"], folder)), agentPrs: createAgentPrs({ run: runGh }), prStatusGh: runGh, prSnapshots, gateStore: await openGateStore(dir), visualCheck: { store: await openVisualStore(dir), checker: createPageChecker() }, subagents, permissions, commandRunner: leadCommands, searchRunner: leadSearches, setup, activity, replies, install, extensions, repoRecords, folderAgents, worktreeHooksReady: hooksReady, shellRuns, leftovers, resources, leadDesk, leadMemory: (id) => readLeadMemory(dir, id), got6Settings, trustedOrgs, approvedFolders: { store: approvedFolders, dataDir: dir, keep: [claudeFolderNow(dir)] }, accounts, providers, jira: { store: jira }, leadEngine, accountsChanged: () => accountsChanged(), openTerminal: (run) => openTerminalWindow(run, realTerminalDeps(shellEnv(process.env, [sessionKey, hookToken]))), accountTools: { processes: accountProcesses, usageSignedIn: async (kind, env) => (await adapterFor(kind)?.planUsage?.signedIn?.({ env: { ...process.env, ...env }, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile })) ?? false, homeEntries: () => listHomeEntries(os.homedir()), dataDir: dir, homedir: os.homedir(), platform: process.platform }, leadDone, leadWakeState, leadQueue, leadPlans, limitWaits, stepStore, artifactStore: await openArtifactStore(dir), schedule, customThemes, notebooks: diskNotebooks(dir), decisions: diskSpaceDecisions(dir, resolveManagedRoot()), updates: await updateWiring(dir, hello !== null, got6Settings, undefined), styleNotes, ownerProfile, voiceModels: createVoiceModels({ root: path.join(dir, "voice-models"), fetch: (url, init) => fetch(url, init), voiceOn: () => got6Settings.value("voiceOn") === true, kokoroOn: () => kokoroChosen((id) => got6Settings.value(id)) }) })
+  // What the last stop cut off, read before the first poll (restart/).
+  const afterStop = { outbox: await openOutbox(dir), cutOff: await openCutOff(dir), log: (line: string) => console.error(line) }
+  const app = buildApp({ record: { dataDir: dir }, phone: { store: phoneStore, interfaces: () => os.networkInterfaces() }, engineCommands, connections, spendCap, spendingNotices: (snapshot) => spending.check(spendingAgents(snapshot), { on: got6Settings.value("spendingOn") === true, perAgent: Number(got6Settings.value("spendingAgentTokens")), perSpace: Number(got6Settings.value("spendingSpaceTokens")), spaceLimitOf: (id) => { const space = snapshot.spaces.find((s) => s.id === id); return space === undefined ? null : spaceHomes.spendLimit(space) } }, Date.now()), bugReports, engine, guidanceSent: guidanceSentOf, store, poller, spaceHomes, profile, sessionKey, cookieName: cookieNameFor(dir), hookToken, webRoot, openLinks, signIn, agentSettings, usage, limitsHistory, images, worktrees, spaceGroups, readState, launch: spawnLauncher, findEditor: vsCodeFinder(process.platform, process.env, os.homedir()), managed: { root: resolveManagedRoot(), git: runGitClone }, fetchClone: async (folder) => fetchOutcome(await runUpdateStep("git", ["fetch", "origin"], folder)), agentPrs: createAgentPrs({ run: runGh }), prStatusGh: runGh, prSnapshots, gateStore: await openGateStore(dir), visualCheck: { store: await openVisualStore(dir), checker: createPageChecker() }, subagents, permissions, commandRunner: leadCommands, searchRunner: leadSearches, setup, activity, replies, install, extensions, repoRecords, folderAgents, worktreeHooksReady: hooksReady, shellRuns, leftovers, resources, leadDesk, leadMemory: (id) => readLeadMemory(dir, id), got6Settings, trustedOrgs, approvedFolders: { store: approvedFolders, dataDir: dir, keep: [claudeFolderNow(dir)] }, accounts, providers, jira: { store: jira }, leadEngine, accountsChanged: () => accountsChanged(), openTerminal: (run) => openTerminalWindow(run, realTerminalDeps(shellEnv(process.env, [sessionKey, hookToken]))), accountTools: { processes: accountProcesses, usageSignedIn: async (kind, env) => (await adapterFor(kind)?.planUsage?.signedIn?.({ env: { ...process.env, ...env }, homedir: os.homedir(), platform: process.platform, readFile: readBoundedFile })) ?? false, homeEntries: () => listHomeEntries(os.homedir()), dataDir: dir, homedir: os.homedir(), platform: process.platform }, leadDone, leadWakeState, restart: afterStop, leadQueue, leadPlans, limitWaits, stepStore, artifactStore: await openArtifactStore(dir), schedule, customThemes, notebooks: diskNotebooks(dir), decisions: diskSpaceDecisions(dir, resolveManagedRoot()), updates: await updateWiring(dir, hello !== null, got6Settings, undefined), styleNotes, ownerProfile, voiceModels: createVoiceModels({ root: path.join(dir, "voice-models"), fetch: (url, init) => fetch(url, init), voiceOn: () => got6Settings.value("voiceOn") === true, kokoroOn: () => kokoroChosen((id) => got6Settings.value(id)) }) })
   const port = await listenOnFreePort(app, hello?.port ?? null)
   tell(process.send?.bind(process), { kind: "listening", port })
   listening(port)
@@ -612,6 +616,18 @@ async function openRunning(): Promise<number> {
   }
   console.log("Got6 is opening in your browser.")
   return 0
+}
+
+async function restartRunning(force: boolean): Promise<number> {
+  const serverFile = path.join(resolveDataDir(), "server.json")
+  if ((await runningPort(serverFile)) === null) {
+    console.error("Got6 is not running. Run got6 to start it.")
+    return 1
+  }
+  if (!force) console.log("Waiting until every other agent and helper is idle (up to 10 minutes); new messages wait meanwhile.")
+  const { code, lines } = restartLines(await requestRestart(serverFile, force, readEnv(process.env, "GOT6_PANE_ID") ?? null))
+  for (const line of lines) (code === 0 ? console.log : console.error)(line)
+  return code
 }
 
 function anyRunningPort(): Promise<number | null> {
@@ -731,6 +747,7 @@ async function updateWiring(dir: string, supervised: boolean, settings: Settings
     },
     // The exit handlers stop the agents; the supervisor starts the new version, and the agents resume their sessions.
     restart: () => process.exit(RESTART_EXIT_CODE),
+    restartable: supervised,
     held: await openHeldPrompts(dir),
     log,
     checkEveryMs: UPDATE_CHECK_EVERY_MS,
@@ -754,6 +771,7 @@ async function main(argv: string[]): Promise<number> {
     return superviseStart(argv)
   }
   if (command.kind === "open") return openRunning()
+  if (command.kind === "restart") return restartRunning(command.force)
   if (command.kind === "update") return update()
   if (command.kind === "service") {
     const result = await runService(command.action, command.force, await realServiceDeps(process.env, process.argv[1] ?? ""))

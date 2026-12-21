@@ -128,6 +128,8 @@ export interface WakeState {
   sent: number[]
   // Task message ids already noted after a restart, so a second restart doesn't repeat the note.
   noted?: string[]
+  // Restart notes not typed yet: kept while the lead is paused and never trimmed, gone only once sent.
+  restart?: string[]
   // The latest waking reply of each held name, by message id, for the inline excerpt.
   replies?: Record<string, string>
   // Marked "still running" replies held back, by agent name: the reply's id, and whether a nudge already named it.
@@ -161,7 +163,7 @@ export function parseWakeState(raw: unknown): WakeState | null {
       if (typeof one === "object" && one !== null && typeof (one as { id?: unknown }).id === "string") held[name] = { id: (one as { id: string }).id, told: (one as { told?: unknown }).told === true }
     }
   }
-  return { ...(typeof value.version === "number" ? { version: value.version } : {}), since: value.since, seen: strings(value.seen), names: strings(value.names), notices: strings(value.notices), sent, ...(Array.isArray(value.noted) ? { noted: strings(value.noted) } : {}), ...(Object.keys(replies).length > 0 ? { replies } : {}), ...(Object.keys(held).length > 0 ? { held } : {}) }
+  return { ...(typeof value.version === "number" ? { version: value.version } : {}), since: value.since, seen: strings(value.seen), names: strings(value.names), notices: strings(value.notices), sent, ...(Array.isArray(value.noted) ? { noted: strings(value.noted) } : {}), ...(Array.isArray(value.restart) && strings(value.restart).length > 0 ? { restart: strings(value.restart) } : {}), ...(Object.keys(replies).length > 0 ? { replies } : {}), ...(Object.keys(held).length > 0 ? { held } : {}) }
 }
 
 export interface LeadWakeDeps {
@@ -185,6 +187,8 @@ export interface LeadWakeDeps {
   }
   // The agent still has helpers or background jobs running. None when left out.
   background?: (agent: SnapshotAgent) => boolean
+  // Agents Got6 already tells to continue after a stop (restart/cutOff.ts), so the restart note leaves them out.
+  cutOff?: () => ReadonlySet<string>
 }
 
 export interface LeadWake {
@@ -216,6 +220,7 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
   // Each seen reply's time, once looked at in this run; ids kept from the last run have none until then.
   const seen = new Map<string, string | null>((loaded?.seen ?? []).map((id) => [id, null]))
   const noted = new Set<string>(loaded?.noted ?? [])
+  const restartNotes: string[] = [...(loaded?.restart ?? [])]
   const latest = new Map<string, string>(Object.entries(loaded?.replies ?? {}))
   const held = new Map<string, HeldReply>(Object.entries(loaded?.held ?? {}))
   // When each held reply's agent was first seen idle with no background work; not saved, so a restart waits again.
@@ -232,7 +237,7 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
       for (const [id, at] of seen) if (at === null || at <= since) seen.delete(id)
     }
     const kept = [...seen.keys()].slice(-MAX_SEEN)
-    deps.state?.save({ version: WAKE_VERSION, since, seen: kept, names: [...names], notices: [...notices], sent: [...sent], noted: [...noted].slice(-MAX_SEEN), replies: Object.fromEntries(latest), ...(held.size > 0 ? { held: Object.fromEntries(held) } : {}) })
+    deps.state?.save({ version: WAKE_VERSION, since, seen: kept, names: [...names], notices: [...notices], sent: [...sent], noted: [...noted].slice(-MAX_SEEN), ...(restartNotes.length > 0 ? { restart: [...restartNotes] } : {}), replies: Object.fromEntries(latest), ...(held.size > 0 ? { held: Object.fromEntries(held) } : {}) })
   }
 
   const take = (snapshot: EngineSnapshot): void => {
@@ -305,17 +310,18 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
   }
 
   // Once after start: a note for each agent whose last lead/owner task has no final reply. The task is never resent.
+  // Made while the lead is paused too; it waits for the resume.
   const noteUnfinished = (snapshot: EngineSnapshot): void => {
     const desk = deps.lead()
-    if (desk.paused || desk.paneId === null) return
+    if (desk.paneId === null) return
     const agents = snapshot.agents.filter((agent) => agent.paneId !== desk.paneId && agent.workspaceId !== desk.workspaceId)
+    const told = deps.cutOff?.() ?? new Set<string>()
     const names = new Map(agents.map((agent) => [agent.paneId, agent.name]))
     for (const task of unfinishedTasks(deps.messages(), new Set(names.keys()))) {
       if (noted.has(task.id)) continue
       noted.add(task.id)
-      notices.push(restartNoteText(names.get(task.paneId) ?? task.paneId, task))
+      if (!told.has(task.paneId)) restartNotes.push(restartNoteText(names.get(task.paneId) ?? task.paneId, task))
     }
-    if (notices.length > MAX_NOTICES) notices.splice(0, notices.length - MAX_NOTICES)
     save()
   }
 
@@ -349,8 +355,9 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
       dropEnded(fresh)
       const nameCount = names.length
       const noticeCount = notices.length
+      const restartCount = restartNotes.length
       const questions = (deps.questions?.waiting() ?? []).slice(0, QUESTIONS_PER_NOTE)
-      if (nameCount === 0 && noticeCount === 0 && questions.length === 0) return
+      if (nameCount === 0 && noticeCount === 0 && restartCount === 0 && questions.length === 0) return
       const ids = questions.map((question) => question.id)
       // Marked before typing, so a question is never typed twice.
       if (ids.length > 0) await deps.questions?.mark(ids, new Date(deps.now()).toISOString())
@@ -367,9 +374,10 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
         const found = byId.get(one.id)
         return found?.kind === "reply" ? [heldLine(name, found.text)] : []
       })
-      const text = nudgeText(repliers, [...heldLines, ...notices.slice(0, noticeCount)], questions.map((question) => question.line))
+      const text = nudgeText(repliers, [...heldLines, ...restartNotes.slice(0, restartCount), ...notices.slice(0, noticeCount)], questions.map((question) => question.line))
       const heldNames = names.splice(0, nameCount)
       const heldNotices = notices.splice(0, noticeCount)
+      const heldRestart = restartNotes.splice(0, restartCount)
       for (const [, one] of untold) one.told = true
       // Taken off and saved before typing, so a crash mid-send never types them twice.
       save()
@@ -379,6 +387,7 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
         if (ids.length > 0) await deps.questions?.mark(ids, null)
         names.unshift(...heldNames)
         notices.unshift(...heldNotices)
+        restartNotes.unshift(...heldRestart)
         for (const [, one] of untold) one.told = false
         save()
         return
@@ -419,7 +428,7 @@ export function createLeadWake(deps: LeadWakeDeps): LeadWake {
         }
         watchHeld(snapshot)
         dropEnded(snapshot)
-        if (names.length === 0 && notices.length === 0 && (deps.questions?.waiting().length ?? 0) === 0) return
+        if (names.length === 0 && notices.length === 0 && restartNotes.length === 0 && (deps.questions?.waiting().length ?? 0) === 0) return
         const now = deps.now()
         while (sent[0] !== undefined && now - sent[0] >= HOUR_MS) sent.shift()
         if (!nudgeAllowed(sent, now, ownerLastAt(deps.messages(), deps.lead().paneId))) return
