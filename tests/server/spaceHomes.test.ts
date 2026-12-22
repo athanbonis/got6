@@ -569,3 +569,13 @@ test("a space gets github from its folder's origin only when that is a GitHub re
   expect(spaces.map((space) => space.github)).toEqual(["Acme/Thing", undefined, undefined])
   expect("github" in spaces[1]).toBe(false)
 })
+
+test("the owner's Finished or Keep is kept over a restart, reaches the page and can be taken off", async () => {
+  const homes = await openSpaceHomes(dataDir)
+  const finish = { said: "finished" as const, seen: ["https://github.com/acme/widgets/pull/1"] }
+  await homes.setFinish(sp("w1", "yard"), finish)
+  const again = await openSpaceHomes(dataDir)
+  expect(again.finish(sp("w1", "yard"))).toEqual(finish)
+  await again.setFinish(sp("w1", "yard"), null)
+  expect((await openSpaceHomes(dataDir)).finish(sp("w1", "yard"))).toBeNull()
+})

@@ -80,6 +80,8 @@ export function storeEngineReplies(events: Pick<EngineEvents, "subscribe">, deps
         ...(sessionId === null ? {} : { sessionId }),
         ...(event.activity === undefined ? {} : { activity: event.activity }),
         ...(updated.length === 0 ? {} : { updated }),
+        // Kept also on a quiet reply: the lead's status reads them from here.
+        ...(event.artifacts === undefined || event.artifacts.length === 0 ? {} : { artifacts: event.artifacts }),
         ...(interim ? { interim } : {}),
         ...(quiet ? { quiet } : {}),
         ...(heard === "" ? {} : { heard }),

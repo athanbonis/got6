@@ -1,3 +1,4 @@
+import type { Role } from "../../shared/roleModels.js"
 import type { RestartOutcome } from "../updates/selfUpdate.js"
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { createTurnSpaces } from "./leadTurnSpaces.js"
@@ -29,9 +30,10 @@ import { applyCardAction, type CardActionSetters } from "../spaces/cardActionApp
 import { cardActionLabel, type CardAction } from "../../shared/cardActions.js"
 import { createAnswerDelivery, fateDelivery, type AnswerDelivery } from "./leadAnswers.js"
 import { isOpenSet, leadSetText, type CardSet, type SetRecipient } from "../../shared/cardSets.js"
+import { agentState, askingPanes } from "../../shared/agentState.js"
 import type { LeadPlans } from "./leadPlans.js"
-import { isPlanAction, planActionLine } from "./planActions.js"
-import { createLeadQueue, type QueuedTask, type LeadQueueStore } from "./leadQueue.js"
+import { isPlanAction, planActionLine, planGateLine } from "./planActions.js"
+import { createLeadQueue, withLeadQueued, type QueuedTask, type LeadQueueStore } from "./leadQueue.js"
 import { createLeadSender, type LeadSender } from "./leadSend.js"
 import { taskFinished } from "./unfinishedTasks.js"
 import { createLeadWake, type WakeState } from "./leadWake.js"
@@ -40,6 +42,7 @@ import { createToneWatch } from "./leadTone.js"
 import { createReplyTraffic, type ReplyTrafficCounts } from "./replyTraffic.js"
 import { agentAsks, createStallWatch, leadNoticeText } from "../agentTools/stallWatch.js"
 import { createLeadAgents, type RouteCall, type ManageApi } from "./leadAgents.js"
+import { createLeadResearch, type LeadResearch, type LeadResearchDeps } from "./leadResearch.js"
 import { waitFacts } from "./leadFreeSlot.js"
 import { deliverHeldJob, removeHeldJob, type JobDelivery, type RemoveHeld } from "./leadJobs.js"
 import { createSendLimiter, SENDS_PER_LEAD, type SendLimiter } from "./leadTasks.js"
@@ -139,7 +142,7 @@ export interface LeadDeskRuntimeDeps {
   // For start_agent and end_agent: the page's own start and end routes, and the kinds that can start here.
   // $end's own steps; read when called, as the manage routes are registered after this.
   // handoffNotes: where an ended agent's notebook is, for the fresh agent that takes its slot.
-  agents?: { cap?: () => number; route: RouteCall; startable: () => readonly string[]; endAgent: () => ManageApi["endAgent"]; handoffNotes?: (agent: { paneId: string; name: string }) => Promise<string | null> }
+  agents?: { cap?: () => number; route: RouteCall; startable: () => readonly string[]; presetPlace?: (spaceId: string, role: Role) => { kind: string; provider: string | null } | null; endAgent: () => ManageApi["endAgent"]; handoffNotes?: (agent: { paneId: string; name: string }) => Promise<string | null> }
   // For the space and group tools: the sidebar groups and a space's About. Without it (or agents) those tools refuse.
   // clones: the owner's one-time card permissions to clone a GitHub repo; without it the lead clones nothing.
   spaces?: { groups: (snapshot: EngineSnapshot) => readonly SpaceGroup[]; about: (space: EngineSpace) => SpaceAbout; attached: (workspaceId: string) => readonly AttachedRepo[]; clones?: Pick<CloneApprovals, "allowed" | "take">; deletes?: Pick<CloneApprovals, "allowed" | "take" | "allow">; repoSpace?: LeadSpacesDeps["repoSpace"]; background?: Omit<NonNullable<LeadSpacesDeps["background"]>, "notice">; accounts?: LeadSpacesDeps["accounts"] }
@@ -157,7 +160,9 @@ export interface LeadDeskRuntimeDeps {
   // The lead's follow_up_job tool: saves the follow-up; without it the tool is not offered.
   followUp?: { create: (input: FollowUpInput) => { ok: true; followUp: FollowUp } | { ok: false; error: string } }
   // The lead's plans per space (set_plan); without it the tool is not offered.
-  plans?: Pick<LeadPlans, "set">
+  plans?: Pick<LeadPlans, "set" | "gates" | "takeGates">
+  // The agent's running helpers, as the page shows them; they count as its work.
+  helpersOf?: (agent: SnapshotAgent) => readonly unknown[]
   // The lead's make_theme tool: saves a draft theme; without it the tool is not offered.
   themes?: CustomThemes
   // The lead's note_style tool and the style notes in its role text; without it neither is used.
@@ -185,6 +190,8 @@ export interface LeadDeskRuntimeDeps {
   atLimit?: (paneId: string) => boolean
   // The lead's held messages kept on disk; without it a restart forgets them.
   queueStore?: LeadQueueStore
+  // Research first before a new feature's builder (leadResearch.ts); without it (or agents) start_agent starts straight away.
+  research?: Omit<LeadResearchDeps, "start" | "sendTask" | "current">
 }
 
 export interface LeadDeskRuntime {
@@ -241,6 +248,8 @@ export interface LeadDeskRuntime {
   answers: AnswerDelivery | null
   // The owner resumed the lead: the send count starts again.
   resumed(): void
+  // Research first; null without its deps or start_agent.
+  research: LeadResearch | null
   // One line in the Done feed; never throws.
   record(entry: NewDoneEntry): Promise<void>
   // The Done feed, newest first.
@@ -282,6 +291,13 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
   void readNotes()
   const reminder = createLeadReminder(() => toneReminder(deps.leadMode?.(), notesNow))
   const isLead = (paneId: string): boolean => desk.data().paneId === paneId
+  // Whether an agent of the space is at work or waits on the owner, by the project panel's own rule.
+  const busyIn = (snapshot: EngineSnapshot | null, workspaceId: string) => (paneId: string): boolean => {
+    const agent = snapshot?.agents.find((one) => one.paneId === paneId && one.workspaceId === workspaceId)
+    if (!agent) return false
+    const asking = askingPanes(deps.pending(), desk.data().decisions)
+    return agentState({ status: agent.status, subagents: deps.helpersOf?.(agent) ?? [], leadQueued: withLeadQueued(agent, queue.get(paneId)).leadQueued }, asking.has(paneId)) !== "idle"
+  }
   const sends = deps.sends
   // One count for the lead across its runs, kept in memory. Its runaway guard pauses the lead and puts a Blocking card up, once.
   const counts = createSendLimiter(deps.sends?.now)
@@ -390,6 +406,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
         isIdle: (agent) => sends?.isIdle(agent) ?? false,
         limiter,
         startable: agentRoutes.startable,
+        ...(agentRoutes.presetPlace === undefined ? {} : { presetPlace: agentRoutes.presetPlace }),
         ...(deps.spaces?.background === undefined ? {} : { cloning: deps.spaces.background.jobs.forSpace }),
         route: agentRoutes.route,
         sendTask: async (input) => {
@@ -402,7 +419,21 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
         done: record,
         waitFacts: (agent) => waitFacts(agent, { messages: deps.messages(), acknowledged: deps.acknowledged(), decisions: desk.data().decisions, pending: deps.pending(), queuedAt: queue.get(agent.paneId)?.at ?? null, answerWaiting: answers?.waiting(agent.paneId) === true }),
         finished: (agent) => taskFinished(deps.messages(), agent.paneId),
+        // Read when an agent would be ended; `research` is built just below.
+        researching: (paneId) => research?.holds(paneId) === true,
         ...(agentRoutes.handoffNotes === undefined ? {} : { handoffNotes: agentRoutes.handoffNotes }),
+      })
+    : null
+  const research: LeadResearch | null = leadAgents && deps.research
+    ? createLeadResearch({
+        ...deps.research,
+        start: (input, snapshot) => leadAgents.start(input, snapshot),
+        sendTask: async (input) => {
+          const paneId = desk.data().paneId
+          const sender = paneId === null ? null : senderFor(paneId)
+          return sender ? sender.sendTask(input) : { ok: false, error: "Sending is not available here." }
+        },
+        current: deps.current,
       })
     : null
 
@@ -572,7 +603,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       queued: sender ? () => queue.list() : undefined,
       started: leadAgents ? () => desk.data().started : undefined,
       agentCap: deps.agents?.cap,
-      startAgent: leadAgents?.start,
+      startAgent: research?.start ?? leadAgents?.start,
       endAgent: leadAgents?.end,
       freeable: leadAgents?.freeable,
       annotate: (id, note) => desk.annotate(id, note),
@@ -588,7 +619,8 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       accounts: deps.status?.accounts,
       bugReports: deps.bugReports,
       scheduleJob: deps.schedule ? scheduleFor(paneId, deps.schedule.create) : undefined,
-      setPlan: deps.plans ? (space, items) => deps.plans?.set(space, items) : undefined,
+      setPlan: deps.plans ? (space, items) => deps.plans?.set(space, items, busyIn(deps.current(), space)) : undefined,
+      planGates: deps.plans ? (snapshot, space) => deps.plans?.gates(space, busyIn(snapshot, space)).map((step) => step.text) ?? [] : undefined,
       followUpJob: deps.followUp ? followUpFor(paneId, deps.followUp.create) : undefined,
       jobs: deps.schedule?.jobs,
       scheduledJobs: deps.schedule?.manage ? scheduledJobsFor(deps.schedule.manage) : undefined,
@@ -824,6 +856,13 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
         const note = tone.check(deps.leadMode?.(), state)
         if (note !== null) wake.notice(note)
       }
+      // A plan step that became the owner's to answer, once. Not while the lead is paused or off: it stays untold until then.
+      if (deps.plans && wake && lead.paneId !== null && !lead.paused) {
+        for (const space of snapshot.spaces) {
+          if (space.id === lead.workspaceId) continue
+          for (const step of deps.plans.takeGates(space.id, busyIn(snapshot, space.id))) wake.notice(planGateLine(step, space.label))
+        }
+      }
       await wake?.check(snapshot)
       await leadAgents?.prune(snapshot)
     },
@@ -842,6 +881,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     heldFor: (paneId) => queue.get(paneId) !== null || answers?.waiting(paneId) === true || (isLead(paneId) && desk.data().held.length > 0),
     answers,
     resumed: () => limiter.reset(),
+    research,
     record,
     done: () => deps.done?.recent() ?? [],
     replyTraffic: () => replyTraffic.counts(),
@@ -905,8 +945,8 @@ export interface LeadDeskRouteDeps {
   fromDevice?: (request: FastifyRequest) => boolean
   // The device a request came from, by name ("This PC" on this computer); kept on the answer.
   deviceName?: (request: FastifyRequest) => string
-  // The lead's plans: the owner approves, skips and reorders steps on the Progress tab.
-  plans?: Pick<LeadPlans, "mark" | "reorder">
+  // The lead's plans: the owner approves and skips steps in the project's progress panel.
+  plans?: Pick<LeadPlans, "mark">
 }
 
 const SMALL_BODY = 1024
@@ -1309,7 +1349,7 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     }),
   )
 
-  // The owner acts on a step of a space's plan: approve a gate, skip, unskip, move up or down. The step is found by its text.
+  // The owner acts on a step of a space's plan: approve a gate or skip. The step is found by its text.
   // The plan changes first, once; then the lead is told in one line, through the desk's notice path (the shared guard,
   // a fresh look at the lead, never twice). A repeat finds the step already changed and is refused, so it tells nothing.
   const planErrorStatus: Record<string, number> = { no_plan: 404, no_step: 404 }
@@ -1322,7 +1362,7 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
       const space = fresh.spaces.find((one) => one.id === stringParam(request, "space") && one.id !== desk.data().workspaceId)
       if (!plans || !isPlanAction(action) || text === "" || text.length > 200) return reply.code(400).send({ error: "invalid_body" })
       if (!space) return reply.code(404).send({ error: "no_space" })
-      const done = action === "up" || action === "down" ? plans.reorder(space.id, text, action) : plans.mark(space.id, text, action)
+      const done = plans.mark(space.id, text, action)
       if (!done.ok) return reply.code(planErrorStatus[done.error] ?? 409).send({ error: done.error })
       const step = done.plan.items.find((item) => item.text === text)
       if (step) runtime.notice(planActionLine(action, step, space.label))

@@ -1,0 +1,768 @@
+/* Project progress in the shell view (ShellProgressPanel.tsx): marks round the drawing and a project's parts. */
+
+/* The state mark: hollow idle, green busy (breathes), orange needs-you diamond, red stuck "!". */
+.sp-g {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  color: var(--bg);
+  font: 700 8px/1 system-ui, sans-serif;
+}
+
+.sp-g.sp-idle {
+  border: 1.5px solid var(--muted);
+}
+
+/* Nothing runs, not finished: colour, not opacity, so the words keep a 4.5:1 contrast. */
+.sp-g.sp-unfinished {
+  border: 1.5px dotted light-dark(#75716a, #858179);
+}
+
+.sp-g.sp-running {
+  background: var(--working);
+  animation: sp-breathe 2.4s ease-in-out infinite;
+}
+
+.sp-g.sp-needs {
+  width: 9px;
+  height: 9px;
+  border-radius: 1.5px;
+  background: var(--needs);
+  transform: rotate(45deg);
+}
+
+.sp-g.sp-stuck {
+  width: 13px;
+  height: 13px;
+  background: var(--error);
+}
+
+@keyframes sp-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--working) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--working) 0%, transparent);
+  }
+}
+
+.sp-orbit {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+  animation: sp-in 0.6s 0.4s both;
+}
+
+.sp-orbit li {
+  position: absolute;
+  width: max-content;
+  transform: translate(-5px, -50%);
+  transition:
+    left 0.75s var(--ls-ease),
+    top 0.75s var(--ls-ease);
+}
+
+.sp-orbit li.left {
+  transform: translate(calc(-100% + 5px), -50%);
+}
+
+.sp-orbit button {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  pointer-events: auto;
+}
+
+.sp-dy {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sp-orbit li.left .sp-dy {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+
+/* A slow drift, each mark with its own two periods; it stops while one is pointed at, focused or open. */
+.sp-dx[data-drift] {
+  animation: sp-dx var(--dx-s) ease-in-out var(--dx-from) infinite alternate;
+}
+
+.sp-dx[data-drift] .sp-dy {
+  animation: sp-dy var(--dy-s) ease-in-out var(--dy-from) infinite alternate;
+}
+
+.sp-orbit:is([data-paused], :has(button:hover, button:focus-visible)) :is(.sp-dx, .sp-dy) {
+  animation-play-state: paused;
+}
+
+@keyframes sp-dx {
+  from {
+    transform: translateX(calc(-1 * var(--d)));
+  }
+  to {
+    transform: translateX(var(--d));
+  }
+}
+
+@keyframes sp-dy {
+  from {
+    transform: translateY(calc(-1 * var(--d)));
+  }
+  to {
+    transform: translateY(var(--d));
+  }
+}
+
+.sp-o-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  overflow-wrap: break-word;
+}
+
+.sp-o-text b {
+  font: 14px/1.15 var(--font-display);
+}
+
+/* A long name with little height (a card is open): it stops at the lines its place has room for. */
+.sp-o-text b.cut {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+}
+
+.sp-o-text b.one {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Hidden: the marks' words are measured here (useMarkPlaces.ts) before they are placed. */
+.sp-probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  contain: layout;
+}
+
+.sp-probe > * {
+  position: absolute;
+  width: max-content;
+}
+
+.sp-o-text span {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.sp-orbit li.sp-needs .sp-o-text span {
+  color: var(--needs-text);
+}
+
+.sp-orbit li.sp-stuck .sp-o-text span {
+  color: var(--error);
+}
+
+.sp-orbit li.sp-idle .sp-o-text b {
+  color: color-mix(in srgb, var(--text) 80%, var(--bg));
+}
+
+.sp-orbit li.sp-unfinished .sp-o-text :is(b, span) {
+  color: light-dark(#75716a, #858179);
+}
+
+.sp-orbit li.picked .sp-o-text b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sp-gbox {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+
+.sp-orbit li.fold .sp-o-text b {
+  color: var(--muted);
+}
+
+.sp-orbit li.fold .sp-o-text b,
+.sp-probe.fold > .sp-o-text b {
+  font-size: 13px;
+}
+
+.sp-pan {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
+}
+
+/* In the card's place, the same width rule as the deck. */
+.sp-pan {
+  bottom: 76px;
+  left: 50%;
+  width: min(560px, calc(100% - 24px));
+  transform: translateX(-50%);
+  animation: sp-up 0.35s var(--ls-ease, ease) both;
+}
+
+.sp-empty {
+  margin: 8px 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sp-go {
+  min-height: 32px;
+  margin-top: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--text);
+  border-radius: 999px;
+  background: var(--text);
+  color: var(--bg);
+  font: inherit;
+  font-size: 13px;
+}
+
+/* The card a needs-you mark brought forward, outlined a moment. */
+.sp-flash .deck {
+  border-radius: 14px;
+  animation: sp-flash 2.2s ease-out;
+}
+
+@keyframes sp-flash {
+  0%,
+  60% {
+    box-shadow: 0 0 0 3px var(--needs);
+  }
+  100% {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+
+@keyframes sp-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sp-up {
+  from {
+    transform: translate(-50%, 40px);
+    opacity: 0;
+  }
+}
+
+.sp-pan-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px 8px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sp-pan-head > b {
+  font: 16px/1.2 var(--font-display);
+}
+
+.sp-pan-meta {
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-pan-open {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.sp-pan .sp-x {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.sp-pan-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 14px 12px;
+}
+
+.sp-pan h4 {
+  margin: 6px 0 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sp-pan-done {
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  min-height: 30px;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-pan-done span {
+  color: var(--working-text);
+}
+
+.sp-pan-donelist {
+  margin: 0 0 4px;
+  padding-left: 22px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sp-today {
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+/* A step row: a tap opens its details under it. */
+.sp-tap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+}
+
+button.sp-tap {
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.sp-more-in > :first-child::after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 0 2px 7px;
+  border: solid var(--muted);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+
+.sp-more-in[aria-expanded="true"] > :first-child::after {
+  transform: rotate(135deg);
+}
+
+.sp-detail {
+  margin: 4px 0 2px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.sp-detail div {
+  display: flex;
+  gap: 8px;
+}
+
+.sp-detail dt {
+  flex: none;
+  width: 46px;
+  color: var(--muted);
+}
+
+.sp-detail dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+}
+
+.sp-pan a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* The agent's own step list. */
+.sp-ck {
+  margin: 6px 0 2px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.sp-ck li {
+  position: relative;
+  padding: 2px 0 2px 18px;
+}
+
+.sp-ck li::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 3px;
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+}
+
+.sp-ck li.sp-ck-done {
+  color: var(--muted);
+}
+
+.sp-ck li.sp-ck-done::before {
+  content: "✓";
+  top: 2px;
+  left: 2px;
+  width: auto;
+  height: auto;
+  border: 0;
+  color: var(--working-text);
+  font-size: 11px;
+}
+
+.sp-ck li.sp-ck-now {
+  font-weight: 600;
+}
+
+.sp-ck li.sp-ck-now::before {
+  border-color: var(--working);
+  background: var(--working);
+}
+
+.sp-ck-more {
+  min-height: 30px;
+  padding: 0 0 0 18px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  text-decoration: underline;
+}
+
+.sp-fine {
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Queued messages, follow-ups, what waits on the owner and done jobs: one line each. */
+.sp-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+
+.sp-lines li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.sp-line-t {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sp-line-t b {
+  font-weight: 600;
+}
+
+.sp-tag,
+.sp-time {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-who {
+  color: var(--muted);
+}
+
+.sp-lines li:has(> .sp-time) {
+  align-items: baseline;
+}
+
+.sp-parts,
+.sp-next,
+.sp-fold {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sp-part {
+  display: flex;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.sp-part + .sp-part {
+  border-top: 1px solid var(--border);
+}
+
+.sp-part > .sp-gbox {
+  margin-top: 3px;
+}
+
+.sp-part-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.sp-part-n {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  width: 78px;
+  padding-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sp-part-n .sp-bar {
+  width: 100%;
+}
+
+.sp-part p {
+  margin: 0;
+}
+
+.sp-part-t {
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.sp-part-t b {
+  font-weight: 600;
+}
+
+.sp-part-t span,
+.sp-part-now {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sp-part-now {
+  margin-top: 1px;
+  line-height: 1.35;
+}
+
+.sp-part.sp-stuck {
+  margin: 2px -8px;
+  padding: 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--error) 8%, transparent);
+}
+
+.sp-part.sp-stuck .sp-part-t b,
+.sp-part.sp-stuck .sp-part-now {
+  color: var(--error);
+}
+
+.sp-part.sp-ask .sp-part-now {
+  color: var(--needs-text);
+}
+
+.sp-bar {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  width: 96px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--muted) 22%, transparent);
+}
+
+.sp-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+  background: var(--working);
+}
+
+.sp-next {
+  counter-reset: sp-next;
+}
+
+.sp-next .sp-tap {
+  min-height: 30px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  gap: 0 8px;
+}
+
+.sp-next li {
+  padding: 3px 0 3px 24px;
+  counter-increment: sp-next;
+  position: relative;
+  font-size: 14px;
+}
+
+.sp-next li::before {
+  content: counter(sp-next);
+  position: absolute;
+  left: 2px;
+  top: 9px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-next b {
+  font-weight: 500;
+}
+
+.sp-next span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.sp-fold {
+  padding: 4px 6px 8px;
+}
+
+.sp-fold button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+
+.sp-fold span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-g.sp-running,
+  .sp-orbit,
+  .sp-dx[data-drift],
+  .sp-dx[data-drift] .sp-dy,
+  .sp-pan,
+  .sp-flash .deck {
+    animation: none;
+  }
+}
+
+/* Approve, Not now and Ask why on a step waiting on the owner. */
+.sp-gate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.sp-gate .sp-go {
+  margin-top: 0;
+}
+
+.sp-gate button:disabled {
+  opacity: 0.5;
+}
+
+.sp-ask-end {
+  margin: 8px 0 10px;
+}
+
+.sp-ask-end p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.sp-ask-end button {
+  min-height: 44px;
+}
+
+.sp-end {
+  min-height: 44px;
+  padding-left: 0;
+}
+
+.sp-part-err {
+  margin-top: 4px !important;
+  color: var(--error);
+  font-size: 12.5px;
+}

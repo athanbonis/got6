@@ -302,7 +302,32 @@
   border-color: var(--warn-text, var(--border));
 }
 
+/* "Open anyway" sits under the reason, in the text column. */
+.preview-chip-anyway {
+  grid-column: 2;
+  justify-self: start;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.preview-chip-anyway:hover {
+  background: var(--hover);
+}
+
+.preview-chip-anyway:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .preview-chip.held .preview-chip-text small {
+  white-space: normal;
   color: var(--warn-text, var(--muted));
 }
 
@@ -433,4 +458,9 @@
   font-weight: 600;
   line-height: 17px;
   vertical-align: 1px;
+}
+
+/* A claude.ai artifact link card (ClaudeArtifactChip.tsx): a link that looks like the other chips. */
+a.preview-chip {
+  text-decoration: none;
 }

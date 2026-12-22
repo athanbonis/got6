@@ -1,3 +1,4 @@
+import type { ArtifactLink } from "./artifactLinks.js"
 import type { RecordCheck } from "./recordCheck.js"
 import type { AttachedFile } from "./attachedFiles.js"
 import type { SpendCapCard } from "./spendCap.js"
@@ -29,6 +30,31 @@ export interface PendingFollowUp {
   held?: boolean
 }
 
+// A job an agent finished: the time and first words of its last reply. The agent may be gone.
+export interface FinishedJob {
+  // The reply's id.
+  id: string
+  paneId: string
+  name: string
+  at: string
+  // The reply's first lines, markdown and all; "" when it says nothing but its digest.
+  said: string
+}
+
+// A PR of a space as Got6 last saw it. unknown: not looked up yet. Closed ones are left out.
+export interface SpacePr {
+  label: string
+  url: string
+  title?: string
+  state: "review" | "approved" | "draft" | "merged" | "unknown"
+}
+
+// The owner's last answer on whether a project is finished, and the PRs shown then.
+export interface SpaceFinish {
+  said: "finished" | "keep"
+  seen: string[]
+}
+
 export interface Space {
   id: string
   label: string
@@ -56,8 +82,14 @@ export interface Space {
   folderSpace?: boolean
   // The lead's plan for this space today (set_plan); left out when none.
   plan?: SpacePlan
+  // Its PRs, for the shell view; left out while an agent is there and when none.
+  prs?: SpacePr[]
+  // Left out when the owner said neither Finished nor Keep.
+  finish?: SpaceFinish
   // Follow-ups waiting that involve this space ("after X: send Y"); left out when none.
   followUps?: PendingFollowUp[]
+  // Jobs its agents finished in the last day, newest first, agents gone since included; left out when none.
+  finished?: FinishedJob[]
   // A plain-folder space's attached repos (Spaces as folders); left out when none.
   attachedRepos?: { id: string; name: string; path: string; github?: string }[]
   // org/repo being cloned for this space now (the lead's attach_repo); left out when none.
@@ -246,7 +278,8 @@ export type Message =
   // spaces: ids of the spaces the lead's tool calls touched in the turn this reply ends, reads included; older replies have none (the chat then falls back to the Done feed).
   // updated: chips an earlier message in the chat showed (as they open) for files this turn wrote; shown again under the reply, marked.
   // quiet: the lead's marker alone, answering only Got6's notes (src/shared/quietReply.ts): kept, never shown in chat. heard: what those notes said (quietHeard).
-  | (MessageBase & { kind: "reply"; text: string; transcriptPath: string; replyTo?: string; sessionId?: string; interim?: boolean; activity?: string; quiet?: boolean; heard?: string; spaces?: string[]; checked?: RecordCheck; updated?: string[] })
+  // artifacts: claude.ai artifacts the turn created or updated (Claude agents); shown as link cards under the reply.
+  | (MessageBase & { kind: "reply"; text: string; transcriptPath: string; replyTo?: string; sessionId?: string; interim?: boolean; activity?: string; quiet?: boolean; heard?: string; spaces?: string[]; checked?: RecordCheck; updated?: string[]; artifacts?: ArtifactLink[] })
   | (MessageBase & { kind: "blocked" })
 
 export type ReactionEmoji = "👍" | "✅"
@@ -494,7 +527,7 @@ export interface AgentHelper {
 }
 
 // Got6 features an agent kind takes part in, beyond what every kind gets.
-export const KIND_FEATURES = ["subagentModel", "helperCap", "cacheTtl", "keepGoing", "autocompact", "autoHandover", "stepList", "chrome"] as const
+export const KIND_FEATURES = ["subagentModel", "helperCap", "cacheTtl", "keepGoing", "autocompact", "autoHandover", "stepList", "chrome", "artifacts"] as const
 export type KindFeature = (typeof KIND_FEATURES)[number]
 
 // What one agent kind can do, read from its adapter, for the Settings page.
@@ -511,4 +544,6 @@ export interface KindFacts {
   images: boolean
   got6Tools: boolean
   honours: KindFeature[]
+  // Kinds with claude.ai artifacts: why its agents have none now, in plain words; null when they get them.
+  artifactsOff?: string | null
 }

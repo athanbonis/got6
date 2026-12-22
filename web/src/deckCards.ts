@@ -212,6 +212,24 @@ export function itemAbout(item: DeckItem): { about: { workspaceId: string | null
   return { about: { workspaceId: item.kind === "ask" ? item.card.workspaceId : item.kind === "cap" ? null : item.kind === "set" ? item.set.about.workspaceId : item.decision.about.workspaceId } }
 }
 
+// The first card about a project: about it, or about or raised by one of its agents (panes). Null when none.
+export function firstCardIn(cards: readonly DeckItem[], spaceId: string, panes: ReadonlySet<string>): string | null {
+  const ours = (item: DeckItem): boolean => {
+    if (item.kind === "ask") return item.card.workspaceId === spaceId || panes.has(item.card.ask.paneId)
+    if (item.kind === "cap") return false
+    if (item.kind === "set") return item.set.about.workspaceId === spaceId
+    const { about, raisedBy } = item.decision
+    return about.workspaceId === spaceId || (about.paneId !== null && panes.has(about.paneId)) || (raisedBy !== undefined && panes.has(raisedBy.paneId))
+  }
+  return cards.find(ours)?.id ?? null
+}
+
+// The card a tap asks for when it is still in the deck; else the project's first card (firstCardIn).
+export function cardOrFirst(cards: readonly DeckItem[], cardId: string | null, spaceId: string, panes: ReadonlySet<string>): string | null {
+  if (cardId !== null && cards.some((item) => item.id === cardId)) return cardId
+  return firstCardIn(cards, spaceId, panes)
+}
+
 // The asks among the home sections' blocking cards.
 // The Lead desk space shows the deck (once the desk view has loaded), like the Lead tab.
 export function deckInSpace(leadDesk: boolean | undefined, viewLoaded: boolean): boolean {

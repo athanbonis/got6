@@ -3,7 +3,7 @@ import { isRecord } from "../../shared/guards.js"
 import { agentTarget, type NewDoneEntry } from "../../shared/leadDone.js"
 import { dispatchName } from "../../shared/jobName.js"
 import { LEAD_DEFAULT_NAME, MAX_NAME_ARG } from "../../shared/leadDesk.js"
-import { isRole, ROLES, type Role } from "../../shared/roleModels.js"
+import { DEFAULT_ROLE, isRole, ROLES, type Role } from "../../shared/roleModels.js"
 import { effortLists, effortOption, modelLists, modelOption } from "../engine/adapters.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { RunFresh } from "../engine/freshGuard.js"
@@ -61,6 +61,9 @@ export interface StartAgentInput {
   title?: string | null
   // A kept worktree ref (an agent name or refs/got6/kept/<name>): the worktree starts from that saved state.
   fromKept?: string | null
+  // Research first: the task adds a new feature (not a fix, tweak or chore), and a short topic for its notes.
+  newFeature?: boolean
+  topic?: string
 }
 
 type Check<T> = { ok: true; input: T } | { ok: false; error: string }
@@ -92,7 +95,10 @@ export function checkStartAgentInput(args: unknown): Check<StartAgentInput> {
   if (title === undefined) return { ok: false, error: `title: at most ${MAX_NAME_ARG} characters.` }
   const fromKept = shortName(args.from_kept)
   if (fromKept === undefined) return { ok: false, error: "from_kept: a kept ref, like an agent name from an earlier end." }
-  return { ok: true, input: { space, task, name, kind, model, effort, ...(role === null ? {} : { role: role as Role }), ...(title === null ? {} : { title }), ...(fromKept === null ? {} : { fromKept }) } }
+  if (args.new_feature !== undefined && typeof args.new_feature !== "boolean") return { ok: false, error: "new_feature: true or false." }
+  const topic = shortName(args.topic)
+  if (topic === undefined) return { ok: false, error: `topic: at most ${MAX_NAME_ARG} characters.` }
+  return { ok: true, input: { space, task, name, kind, model, effort, ...(role === null ? {} : { role: role as Role }), ...(title === null ? {} : { title }), ...(fromKept === null ? {} : { fromKept }), ...(args.new_feature === true ? { newFeature: true } : {}), ...(topic === null ? {} : { topic }) } }
 }
 
 // The model and effort asked for, as the kind's own ids; refused with the kind's choices when it doesn't have them.
@@ -183,7 +189,8 @@ function errorCode(body: unknown): string {
   return isRecord(body) && typeof body.error === "string" ? body.error : "unknown"
 }
 
-export type LeadAgentResult = { ok: true; text: string } | { ok: false; error: string }
+// started: the agent a start made (start_agent only).
+export type LeadAgentResult = { ok: true; text: string; started?: { paneId: string; name: string } } | { ok: false; error: string }
 
 export interface LeadAgentsDeps {
   // The most agents the lead may have started at once; read at each call. The default when left out.
@@ -197,6 +204,8 @@ export interface LeadAgentsDeps {
   isIdle: (agent: SnapshotAgent) => boolean
   limiter: SendLimiter
   startable: () => readonly string[]
+  // Where the space's preset runs the role; a start that names no kind goes there when that kind can start. null: no kind set.
+  presetPlace?: (spaceId: string, role: Role) => { kind: string; provider: string | null } | null
   // The page's own start route, which takes the shared guard itself.
   route: RouteCall
   // The shared guard with a fresh snapshot, and $end's own steps run inside it.
@@ -219,6 +228,8 @@ export interface LeadAgentsDeps {
   // It finished its last task: it may be freed at once, without the idle wait.
   finished?: (agent: SnapshotAgent) => boolean
   // Where the ended agent's handoff notes are, or null when it left none; a fresh agent that takes its slot is told.
+  // A research agent whose notes the builder does not have yet: never ended by the lead or to free a slot.
+  researching?: (paneId: string) => boolean
   handoffNotes?: (agent: { paneId: string; name: string }) => Promise<string | null>
 }
 
@@ -264,12 +275,14 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     const limit = deps.limiter.check("")
     if (!limit.ok) return limit
     const inSpace = snapshot.agents.filter((agent) => agent.workspaceId === space.id)
-    const kind = pickKind(input.kind, inSpace.map((agent) => agent.agentType), deps.startable())
+    const preset = input.kind === null ? (deps.presetPlace?.(space.id, input.role ?? DEFAULT_ROLE) ?? null) : null
+    const fromPreset = preset !== null && deps.startable().includes(preset.kind) ? preset : null
+    const kind = pickKind(fromPreset?.kind ?? input.kind, inSpace.map((agent) => agent.agentType), deps.startable())
     if (!kind.ok) return kind
     const run = pickRun(kind.kind, input.model ?? null, input.effort ?? null)
     if (!run.ok) return run
-    // Only what was asked for: the start route keeps the kind's defaults otherwise.
-    const runBody = { ...(input.fromKept === undefined || input.fromKept === null ? {} : { fromKept: input.fromKept }), ...(input.role === undefined ? {} : { role: input.role }), ...(run.model === null ? {} : { model: run.model }), ...(run.effort === null ? {} : { effort: run.effort }) }
+    // Only what was asked for: the start route keeps the kind's defaults (or the preset's) otherwise.
+    const runBody = { ...(fromPreset?.provider ? { provider: fromPreset.provider } : {}), ...(input.fromKept === undefined || input.fromKept === null ? {} : { fromKept: input.fromKept }), ...(input.role === undefined ? {} : { role: input.role }), ...(run.model === null ? {} : { model: run.model }), ...(run.effort === null ? {} : { effort: run.effort }) }
     // A name given stays; else the shown name follows the plan step's title, then the task.
     const nameFrom = input.title ?? input.task
     const name = input.name ?? dispatchName(nameFrom === "" ? "job" : nameFrom, inSpace.map((agent) => agent.name))
@@ -294,13 +307,14 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     await deskNote(snapshot, `Started ${name} in ${space.label}.`)
     await deps.note({ workspaceId: space.id, paneId, name }, `${leadName(snapshot)} (lead) started ${name}.`).catch(() => undefined)
     const head = `${freedLine}Started ${name} [${paneId}] in ${space.label} (${runLabel(kind.kind, run)}). ${live.length + 1} of ${cap} agents you started.`
-    if (input.task === "") return { ok: true, text: `${head} Give it a task with send_task.` }
-    if (!deps.sendTask) return { ok: true, text: `${head} The task was not sent; sending is not available here.` }
+    const started = { paneId, name }
+    if (input.task === "") return { ok: true, text: `${head} Give it a task with send_task.`, started }
+    if (!deps.sendTask) return { ok: true, text: `${head} The task was not sent; sending is not available here.`, started }
     // A fresh agent that takes a freed one's slot is pointed to that agent's handoff notes in its first message.
     const notes = freedAgent === null ? null : await deps.handoffNotes?.(freedAgent).catch(() => null)
     const first = freedAgent === null || notes === null || notes === undefined ? input.task : `${input.task}\n\n${handoffPointer(freedAgent.name, notes)}`
     const sent = await deps.sendTask({ agent: paneId, space: null, text: first })
-    return { ok: true, text: sent.ok ? `${head} ${sent.text}` : `${head} The task was not sent: ${sent.error}` }
+    return { ok: true, text: sent.ok ? `${head} ${sent.text}` : `${head} The task was not sent: ${sent.error}`, started }
   }
 
   // Why the lead may not end it (the tab, "mine", busy), or null. On the same fresh snapshot as the end.
@@ -310,6 +324,7 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     if (sharesTab(fresh, agent)) return `${agent.name} shares its tab with another agent, so ending it would close that one too. Put it on Decisions.`
     // Any idle agent the owner didn't mark "mine", whoever started it.
     if (deps.isMine(agent)) return mineText(agent.name)
+    if (deps.researching?.(agent.paneId) === true) return `${agent.name} is researching for a builder that doesn't have its notes yet. Not ended.`
     if (!deps.isIdle(agent)) return `${agent.name} is working or waiting for the owner. Not ended; try after its reply.`
     return null
   }
@@ -356,7 +371,7 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
       const wait = waitFacts(agent)
       const startedAt = Date.parse(entry.at)
       const known = [wait.lastAt, Number.isFinite(startedAt) ? startedAt : null].filter((at): at is number => at !== null)
-      facts.push({ agent, name: agent.name, mine: deps.isMine(agent), sharesTab: sharesTab(snapshot, agent), idle: deps.isIdle(agent), finished: deps.finished?.(agent) === true, needsOwner: wait.needsOwner, card: wait.card, queued: wait.queued, idleSince: known.length === 0 ? null : Math.max(...known) })
+      facts.push({ agent, name: agent.name, mine: deps.isMine(agent), sharesTab: sharesTab(snapshot, agent), idle: deps.isIdle(agent), finished: deps.finished?.(agent) === true, researching: deps.researching?.(agent.paneId) === true, needsOwner: wait.needsOwner, card: wait.card, queued: wait.queued, idleSince: known.length === 0 ? null : Math.max(...known) })
     }
     return facts
   }

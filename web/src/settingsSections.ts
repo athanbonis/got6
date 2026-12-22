@@ -119,6 +119,7 @@ const SYNONYMS: Readonly<Record<string, string>> = {
   helperCap: "subagents limit most at once",
   cacheTtl: "prompt cache 5m 1h",
   claudeInChrome: "browser",
+  agentArtifacts: "artifact share link page",
 }
 
 // Settings that are not rows (they have their own controls), also found by their old menu names.

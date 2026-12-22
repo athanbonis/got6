@@ -38,8 +38,11 @@ import { codexGot6Command, codexIsRawCommand, codexListSkills, codexSkillCommand
 import { CODEX_PLAN_USAGE } from "./codex/codexPlanUsage.js"
 import { KIMI_HEADLESS, kimiIntegrationArgs, kimiLaunch } from "./kimi/kimiAcp.js"
 import { GROK_HEADLESS, grokLaunch } from "./grok/grokAcp.js"
+import type { BuiltInId } from "../../shared/presets.js"
+import type { Role } from "../../shared/roleModels.js"
 import { createModelList, type ModelList } from "./modelList.js"
 import { claudeFamilyOf, loadClaudeModelIds, newestPerFamily } from "./claude/claudeModels.js"
+import { artifactsOffNow, artifactsSeen } from "./artifactsSeen.js"
 // The picker's provider places, for engine/placeRoutes.ts.
 export { checkModelId, defaultLabel, PROVIDER_PLACE, providerHidden, type ProviderType } from "./claude/claudeProviders.js"
 
@@ -103,6 +106,11 @@ export interface AgentAdapter {
   models?: AgentModels
   // Its effort levels, set and switched like the model. Absent means no effort choice.
   efforts?: AgentEfforts
+  // The built-in presets' picks on this kind's own login (model ids or aliases, effort ids); the first kind that has them
+  // fills the built-ins (server/presets/presetStore.ts). A role left out uses the kind's default.
+  presetPicks?: Record<BuiltInId, Partial<Record<Role, { model?: string; effort?: string }>>>
+  // Research first's models (ids or aliases), cheapest that reads well first: the first is the default. Absent: the builder's model.
+  researchModels?: readonly string[]
   // The message text plus attached images' absolute paths, as the agent reads them; absent means no images.
   withImages?: (text: string, paths: readonly string[]) => string
   // Takes pictures apart from the text instead (the engine gets their paths); the text carries no path.
@@ -341,6 +349,12 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
     {
       label: "Claude",
       setup: { label: "Claude Code", checkId: "claude" },
+      researchModels: ["sonnet", "haiku"],
+      presetPicks: {
+        thrifty: { lead: { model: "sonnet", effort: "medium" }, builder: { model: "sonnet", effort: "medium" }, reviewer: { model: "sonnet", effort: "low" }, quiet: { model: "haiku", effort: "low" } },
+        standard: { lead: { model: "opus", effort: "high" }, builder: { model: "opus", effort: "medium" }, reviewer: { model: "sonnet", effort: "medium" }, quiet: { model: "haiku", effort: "low" } },
+        deep: { lead: { model: "fable", effort: "high" }, builder: { model: "opus", effort: "high" }, reviewer: { model: "fable", effort: "high" }, quiet: { model: "sonnet", effort: "low" } },
+      },
       connections: {
         label: "Claude Code",
         learns: "reported",
@@ -387,7 +401,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       integrationArgs: claudeIntegrationArgs,
       integrationArgsHelp: CLAUDE_INTEGRATION_HELP,
       contextMeter: claudeContextMeter,
-      honours: ["subagentModel", "helperCap", "cacheTtl", "keepGoing", "autocompact", "autoHandover", "stepList", "chrome"],
+      honours: ["subagentModel", "helperCap", "cacheTtl", "keepGoing", "autocompact", "autoHandover", "stepList", "chrome", "artifacts"],
     },
   ],
   [
@@ -748,6 +762,11 @@ export function startKinds(): string[] {
   })
 }
 
+// Kinds that could start agents here once installed, in order; the picker shows the missing ones as not installed.
+export function knownKinds(): string[] {
+  return SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.headless !== undefined)
+}
+
 // What each kind can do, for the Settings page; every supported kind, installed or not.
 export function kindFacts(): Record<string, KindFacts> {
   return Object.fromEntries(SUPPORTED_AGENT_TYPES.flatMap((kind) => {
@@ -765,6 +784,7 @@ export function kindFacts(): Record<string, KindFacts> {
       images: adapter.withImages !== undefined || adapter.imagesApart === true,
       got6Tools: hasGot6Tools(kind),
       honours: [...(adapter.honours ?? [])],
+      ...(adapter.headless?.artifacts ? { artifactsOff: artifactsOffNow(adapter.headless.artifacts.offReason(process.env), artifactsSeen(kind), adapter.headless.artifacts.missingNote) } : {}),
     }
     return [[kind, facts]]
   }))

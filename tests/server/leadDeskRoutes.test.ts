@@ -1265,7 +1265,7 @@ test("set_plan: the lead sets a space's plan; it shows in the state with the age
   expect((await state()).spaces.find((space: { id: string }) => space.id === "w1").plan).toBeUndefined()
 })
 
-test("plan actions: the owner approves, skips, unskips and moves steps; the lead is told one line each, once, in one nudge", async () => {
+test("plan actions: the owner approves and skips steps; the lead is told one line each, once, in one nudge", async () => {
   const paneId = await startLead()
   const token = leadToken(paneId)
   await callTool(token, "set_plan", { space: "alpha", items: [{ text: "CI", why: "Proof." }, { text: "merge", gate: true, after: ["CI"] }, { text: "restart" }] })
@@ -1275,8 +1275,6 @@ test("plan actions: the owner approves, skips, unskips and moves steps; the lead
   expect(skipped.json().plan.items[0]).toMatchObject({ state: "skipped", ownerEdited: true })
   // A repeat is refused and tells nothing.
   expect((await act("skip", "CI")).statusCode).toBe(409)
-  expect((await act("unskip", "CI")).statusCode).toBe(200)
-  expect((await act("down", "CI")).statusCode).toBe(200)
   expect((await act("approve", "restart")).statusCode).toBe(409)
   expect((await act("approve", "merge")).json().plan.items.find((i: { text: string }) => i.text === "merge")).toMatchObject({ state: "done" })
   const lead = engine.snap?.agents.find((agent) => agent.paneId === paneId)
@@ -1286,16 +1284,70 @@ test("plan actions: the owner approves, skips, unskips and moves steps; the lead
   const told = engine.prompts.filter(([pane, text]) => pane === paneId && text.includes("Owner "))
   expect(told).toHaveLength(1)
   const lines = (told[0]?.[1] ?? "").split("\n").filter((line) => line.startsWith("Owner "))
-  expect(lines).toEqual(['Owner skipped "CI" in alpha\'s plan.', 'Owner put "CI" in alpha\'s plan back.', 'Owner moved "CI" in alpha\'s plan down.', 'Owner approved "merge" in alpha\'s plan.'])
-  // The state shows the owner's order, and the lead's next plan keeps it.
-  expect((await state()).spaces.find((space: { id: string }) => space.id === "w1").plan.items.map((i: { text: string }) => i.text)).toEqual(["merge", "CI", "restart"])
+  expect(lines).toEqual(['Owner skipped "CI" in alpha\'s plan.', 'Owner approved "merge" in alpha\'s plan.'])
+  // The state shows what the owner did, and the lead's next plan keeps it.
   await callTool(token, "set_plan", { space: "alpha", items: [{ text: "CI" }, { text: "merge", gate: true }, { text: "restart" }] })
-  expect((await state()).spaces.find((space: { id: string }) => space.id === "w1").plan.items.map((i: { text: string; state: string }) => [i.text, i.state])).toEqual([["merge", "done"], ["CI", "open"], ["restart", "open"]])
+  expect((await state()).spaces.find((space: { id: string }) => space.id === "w1").plan.items.map((i: { text: string; state: string }) => [i.text, i.state])).toEqual([["CI", "skipped"], ["merge", "done"], ["restart", "open"]])
   // Bad requests.
+  for (const gone of ["jump", "unskip", "up", "down"]) expect((await act(gone, "CI")).json()).toEqual({ error: "invalid_body" })
   expect((await act("jump", "CI")).statusCode).toBe(400)
   expect((await call("POST", "/api/lead-desk/plan/w1/skip", {})).statusCode).toBe(400)
   expect((await act("skip", "nope")).statusCode).toBe(404)
   expect((await call("POST", "/api/lead-desk/plan/zzz/skip", { text: "CI" })).statusCode).toBe(404)
+})
+
+const GATE_LINE = '"merge" in alpha\'s plan now waits on the owner\'s OK (Approve or Not now in the project panel).'
+const gateTold = () => engine.prompts.filter(([, text]) => text.includes(GATE_LINE))
+const statusNeeds = async (token: string): Promise<string> => ((await callTool(token, "status", {})).content[0].text as string).split("\n").find((line) => line.startsWith("Needs the owner:")) ?? ""
+// A finish counts only when later than the step's start, by the millisecond.
+const finishAlpha = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  await store.add({ kind: "reply", ...messageSource(sampleSnapshot().agents[0]!), text: "Built.\n\nDigest:\nstatus: done\nPR: none\ntests: ok\nchanged: the build\nopen question: none", transcriptPath: "" })
+}
+
+test("a gate step that opens is told to the lead once and listed in status until answered", async () => {
+  const token = leadToken(await startLead())
+  const items = [{ text: "build", agent: "alpha" }, { text: "merge", gate: true, after: ["build"] }]
+  await callTool(token, "set_plan", { space: "alpha", items })
+  await poller.tick()
+  expect(await statusNeeds(token)).not.toContain("merge")
+  await finishAlpha()
+  await poller.tick()
+  await poller.tick()
+  expect(gateTold()).toHaveLength(1)
+  expect(await statusNeeds(token)).toContain('plan step "merge" in alpha: waits for the owner\'s OK')
+  await callTool(token, "set_plan", { space: "alpha", items })
+  await poller.tick()
+  expect(gateTold()).toHaveLength(1)
+  expect((await call("POST", "/api/lead-desk/plan/w1/approve", { text: "merge" })).statusCode).toBe(200)
+  expect(await statusNeeds(token)).not.toContain("merge")
+})
+
+test("a gate step open when the lead sets the plan wakes nobody; status shows it", async () => {
+  const token = leadToken(await startLead())
+  await callTool(token, "set_plan", { space: "alpha", items: [{ text: "merge", gate: true }] })
+  await poller.tick()
+  await poller.tick()
+  expect(engine.prompts).toEqual([])
+  expect(await statusNeeds(token)).toContain('plan step "merge" in alpha')
+  // Its own agent at work: not the owner's yet, as in the panel.
+  await callTool(token, "set_plan", { space: "alpha", items: [{ text: "merge", gate: true, agent: "beta" }] })
+  await blockBeta()
+  expect(await statusNeeds(token)).not.toContain("merge")
+})
+
+test("a gate step that opens while the lead is paused is told after the resume", async () => {
+  const token = leadToken(await startLead())
+  await callTool(token, "set_plan", { space: "alpha", items: [{ text: "build", agent: "alpha" }, { text: "merge", gate: true, after: ["build"] }] })
+  await call("PUT", "/api/lead-desk/paused", { paused: true })
+  await finishAlpha()
+  await poller.tick()
+  await poller.tick()
+  expect(gateTold()).toHaveLength(0)
+  await call("PUT", "/api/lead-desk/paused", { paused: false })
+  await poller.tick()
+  await poller.tick()
+  expect(gateTold()).toHaveLength(1)
 })
 
 test("scheduler: the lead sets a follow-up with a tool; it shows in the list and cancels like a job", async () => {

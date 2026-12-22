@@ -3,6 +3,7 @@ import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
 import type { FollowOutcome } from "../../shared/followUp.js"
 import { MAX_PLAN_ITEMS, parsePlan, type PlanItem, type SpacePlan } from "../../shared/leadPlan.js"
+import { waitingGates } from "../../shared/planGate.js"
 import { readOptional, writeAtomically } from "../core/folders.js"
 import { tickPlan } from "./planTick.js"
 
@@ -11,15 +12,18 @@ import { tickPlan } from "./planTick.js"
 
 export const LEAD_PLANS_FILE = "lead-plans.json"
 
-export type PlanInput = Omit<PlanItem, "at" | "state" | "result" | "ownerEdited"> & { done?: boolean }
+export type PlanInput = Omit<PlanItem, "at" | "state" | "result" | "ownerEdited" | "gateTold"> & { done?: boolean }
 
 export interface LeadPlans {
   // Replaces the space's plan; an empty list clears it. A step the plan already had (same text) keeps its time and, unless done is given, its state.
-  set(space: string, items: readonly PlanInput[]): void
-  // The owner's action on a step (found by its text): skip an open step, unskip a skipped one, approve an open gate step (done). The step stays as the owner set it when the lead sets the plan again.
+  // A gate step already the owner's to answer counts as told: the lead just set it. busy: whether an agent (pane id) is at work.
+  set(space: string, items: readonly PlanInput[], busy?: (paneId: string) => boolean): void
+  // The space's gate steps that wait on the owner now.
+  gates(space: string, busy: (paneId: string) => boolean): PlanItem[]
+  // Those the lead was not told of yet, marked told and saved: each step comes back once, also after a restart.
+  takeGates(space: string, busy: (paneId: string) => boolean): PlanItem[]
+  // The owner's action on a step (found by its text): skip an open step, approve an open gate step (done). The step stays as the owner set it when the lead sets the plan again.
   mark(space: string, text: string, action: PlanMark): PlanChange
-  // The owner moves a step one place up or down; the lead's later plans keep that order.
-  reorder(space: string, text: string, direction: "up" | "down"): PlanChange
   // Today's plan; null when none.
   get(space: string): SpacePlan | null
   // Merged PRs ("owner/repo#n", lower case) and agent finishes tick steps.
@@ -29,9 +33,9 @@ export interface LeadPlans {
   saved(): Promise<void>
 }
 
-export type PlanMark = "skip" | "unskip" | "approve"
+export type PlanMark = "skip" | "approve"
 
-export type PlanChange = { ok: true; plan: SpacePlan } | { ok: false; error: "no_plan" | "no_step" | "not_open" | "not_skipped" | "not_gate" | "at_end" }
+export type PlanChange = { ok: true; plan: SpacePlan } | { ok: false; error: "no_plan" | "no_step" | "not_open" | "not_gate" }
 
 export interface LeadPlansStore {
   initial: Readonly<Record<string, SpacePlan>>
@@ -57,12 +61,6 @@ export function parseLeadPlansFile(raw: string | null): Record<string, SpacePlan
   }
 }
 
-// The owner ordered this plan: steps it already had keep that order; new steps follow, in the lead's order.
-function ownerOrder(before: readonly PlanItem[], next: readonly PlanItem[]): PlanItem[] {
-  const kept = before.flatMap((old) => next.filter((item) => item.text === old.text))
-  return [...kept, ...next.filter((item) => !before.some((old) => old.text === item.text))]
-}
-
 const sameDay = (a: string, b: number): boolean => new Date(a).toDateString() === new Date(b).toDateString()
 
 export function createLeadPlans(store: LeadPlansStore | undefined, now: () => number = Date.now): LeadPlans {
@@ -82,8 +80,20 @@ export function createLeadPlans(store: LeadPlansStore | undefined, now: () => nu
     }
     if (gone) save()
   }
+  const gates = (space: string, busy: (paneId: string) => boolean): PlanItem[] => {
+    prune()
+    const plan = plans.get(space)
+    return plan === undefined ? [] : waitingGates(plan, busy)
+  }
+  // The space's untold waiting gate steps, marked told in the plan; the caller saves.
+  const markTold = (space: string, busy: (paneId: string) => boolean): PlanItem[] => {
+    const fresh = gates(space, busy).filter((item) => item.gateTold !== true)
+    const plan = plans.get(space)
+    if (plan !== undefined && fresh.length > 0) plans.set(space, { ...plan, items: plan.items.map((item) => (fresh.includes(item) ? { ...item, gateTold: true } : item)) })
+    return fresh
+  }
   return {
-    set: (space, items) => {
+    set: (space, items, busy = () => false) => {
       prune()
       const before = plans.get(space)?.items ?? []
       const at = new Date(now()).toISOString()
@@ -93,13 +103,18 @@ export function createLeadPlans(store: LeadPlansStore | undefined, now: () => nu
         // A step the owner set aside or approved stays so, whatever the lead says.
         const kept = old?.ownerEdited === true
         const state = kept ? old.state : done === true ? "done" : done === false ? "open" : (old?.state === "skipped" ? "open" : (old?.state ?? "open"))
-        return { ...rest, state, at: old?.at ?? at, ...(old?.result && state === old.state ? { result: old.result } : {}), ...(kept ? { ownerEdited: true } : {}) }
+        return { ...rest, state, at: old?.at ?? at, ...(old?.result && state === old.state ? { result: old.result } : {}), ...(kept ? { ownerEdited: true } : {}), ...(old?.gateTold === true && input.gate === true ? { gateTold: true } : {}) }
       })
-      const ownerOrdered = plans.get(space)?.ownerOrdered === true
-      const ordered = ownerOrdered ? ownerOrder(before, next) : next
       if (next.length === 0) plans.delete(space)
-      else plans.set(space, { items: ordered, updatedAt: at, ...(ownerOrdered ? { ownerOrdered: true } : {}) })
+      else plans.set(space, { items: next, updatedAt: at })
+      markTold(space, busy)
       save()
+    },
+    gates,
+    takeGates: (space, busy) => {
+      const fresh = markTold(space, busy)
+      if (fresh.length > 0) save()
+      return fresh
     },
     mark: (space, text, action) => {
       prune()
@@ -108,28 +123,10 @@ export function createLeadPlans(store: LeadPlansStore | undefined, now: () => nu
       const index = plan.items.findIndex((item) => item.text === text)
       const item = plan.items[index]
       if (!item) return { ok: false, error: "no_step" }
-      if (action === "unskip" && item.state !== "skipped") return { ok: false, error: "not_skipped" }
-      if (action !== "unskip" && item.state !== "open") return { ok: false, error: "not_open" }
+      if (item.state !== "open") return { ok: false, error: "not_open" }
       if (action === "approve" && item.gate !== true) return { ok: false, error: "not_gate" }
-      // Unskip hands the step back to the lead; skip and approve stay the owner's.
-      const { ownerEdited: _was, ...rest } = item
-      const changed: PlanItem = action === "unskip" ? { ...rest, state: "open" } : action === "skip" ? { ...rest, state: "skipped", ownerEdited: true } : { ...rest, state: "done", result: { label: "You approved" }, ownerEdited: true }
+      const changed: PlanItem = action === "skip" ? { ...item, state: "skipped", ownerEdited: true } : { ...item, state: "done", result: { label: "You approved" }, ownerEdited: true }
       const next = { ...plan, items: plan.items.map((one, at) => (at === index ? changed : one)) }
-      plans.set(space, next)
-      save()
-      return { ok: true, plan: next }
-    },
-    reorder: (space, text, direction) => {
-      prune()
-      const plan = plans.get(space)
-      if (!plan) return { ok: false, error: "no_plan" }
-      const index = plan.items.findIndex((item) => item.text === text)
-      if (index < 0) return { ok: false, error: "no_step" }
-      const other = direction === "up" ? index - 1 : index + 1
-      if (other < 0 || other >= plan.items.length) return { ok: false, error: "at_end" }
-      const items = [...plan.items]
-      ;[items[index], items[other]] = [items[other] as PlanItem, items[index] as PlanItem]
-      const next = { ...plan, items, ownerOrdered: true }
       plans.set(space, next)
       save()
       return { ok: true, plan: next }

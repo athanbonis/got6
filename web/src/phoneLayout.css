@@ -277,10 +277,10 @@ label:has(> input:is([type="checkbox"], [type="radio"])) {
 .shell > .channel > .channel-head,
 .shell > * > .channel > .channel-head {
   min-height: 52px;
-  padding-right: calc(152px + var(--usage-room, 0px));
+  padding-right: calc(108px + var(--usage-room, 0px));
 }
 
-/* The title gives way first: it is cut with an ellipsis before the ring, Auto or profile move. */
+/* The title gives way first: it is cut with an ellipsis before the buttons or profile move. */
 :is(.shell > .channel > .channel-head, .shell > * > .channel > .channel-head) > h1 {
   min-width: 0;
   overflow: hidden;
@@ -317,127 +317,17 @@ label:has(> input:is([type="checkbox"], [type="radio"])) {
   right: 7px;
 }
 
-/* Progress of the running jobs, at the far end: one fixed size, so nothing moves as it changes. */
 .topbar-rail {
   display: flex;
   flex: 1;
   min-width: 0;
 }
 
-/* The fixed place of the progress ring and the lead's Auto: first in the top bar's right zone, on every page. */
+/* The fixed place of the preset chip: first in the top bar's right zone, on every page. */
 .topbar-live {
   display: flex;
   flex: none;
   align-items: center;
-}
-
-/* Whatever mounts first, the ring is directly left of Auto; nothing here pushes with auto margins. */
-.topbar-live .progress-ring {
-  order: 1;
-}
-
-/* The lead's Ask / Auto: a small label; a tap opens the two choices under it. */
-.lead-mode-label {
-  display: inline-flex;
-  flex: none;
-  order: 2;
-  align-items: center;
-}
-
-.lead-mode-chip {
-  min-width: var(--tap);
-  min-height: var(--tap);
-  padding: 0 6px;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
-}
-
-.lead-mode-chip[aria-expanded="true"] {
-  color: var(--text);
-}
-
-/* Under the top bar, at the right edge, like the profile menu. */
-.lead-mode-menu {
-  position: fixed;
-  top: calc(env(safe-area-inset-top) + 54px);
-  right: 12px;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  width: min(260px, calc(100vw - 24px));
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--panel);
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.14);
-}
-
-.lead-mode-menu button {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-height: var(--tap);
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-}
-
-.lead-mode-menu button[aria-checked="true"] {
-  background: var(--surface-2);
-}
-
-.lead-mode-name {
-  font-weight: 600;
-}
-
-.lead-mode-what {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.lead-mode-menu .inline-error {
-  padding: 4px 10px;
-}
-
-.progress-ring {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--tap);
-  height: var(--tap);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 10px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.04em;
-}
-
-/* A count or a tick needs less room: closer to the icons beside it. */
-.progress-ring.short {
-  --ring-inset: 9px;
-  font-size: 13px;
-}
-
-.progress-ring::before {
-  content: "";
-  position: absolute;
-  inset: var(--ring-inset, 7px);
-  border-radius: 50%;
-  background: conic-gradient(var(--working) calc(var(--p) * 1%), color-mix(in srgb, var(--muted) 30%, transparent) 0);
-  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
-  mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
 }
 
 /* Strips that scroll sideways fade on the side that hides more. */
@@ -841,6 +731,34 @@ label:has(> input:is([type="checkbox"], [type="radio"])) {
   display: none;
 }
 
+/* The open + menu is a row of its own above the text, so the lead's chip keeps its words and the field keeps its width.
+   The line break is a flex item placed after the menu's items (order 1) and before the field (order 2). */
+.composer-box.tools-open::after {
+  content: "";
+  flex-basis: 100%;
+  order: 1;
+}
+
+.composer-aside {
+  min-width: 0;
+  align-items: center;
+}
+
+.composer-aside .lead-aside {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.composer-aside .mp-head-chip {
+  min-width: 0;
+  max-width: 100%;
+  line-height: 28px;
+}
+
+.composer-aside .mp-head-chip > span {
+  white-space: nowrap;
+}
+
 /* Over selected text. Out of the flow, so the box keeps its height; the gap leaves the place just above the text
    to the phone's own Copy / Paste menu. */
 .composer-box {
@@ -1215,12 +1133,17 @@ fieldset:has(> .emoji-grid) {
   }
 }
 
-/* Proof and decision cards: the other choices stay small links beside the one main button. */
+/* Proof and decision cards: the other choices stay small links beside the one main button. A long one wraps inside the card. */
 @media (max-width: 559px) {
   .deck-acts .link.sec2 {
-    flex: none;
+    flex: 0 1 auto;
+    max-width: 100%;
+    height: auto;
     min-height: 36px;
+    padding-block: 5px;
     font-size: 15px;
+    text-align: left;
+    overflow-wrap: anywhere;
   }
 }
 

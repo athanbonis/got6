@@ -2,7 +2,7 @@
 
 export type ShellView = "chat" | "shell" | "exploded"
 
-export type ShellEvent = "headerButton" | "tapShell" | "tapRings" | "back" | "escape" | "openSpace" | "showRings"
+export type ShellEvent = "headerButton" | "idle" | "tapShell" | "tapRings" | "back" | "escape" | "openSpace" | "showRings"
 
 export const START_VIEW: ShellView = "chat"
 
@@ -10,6 +10,9 @@ export function nextView(view: ShellView, event: ShellEvent): ShellView {
   switch (event) {
     case "headerButton":
       return view === "chat" ? "shell" : "chat"
+    // The owner has been still a while (shellAfterIdle.ts): only ever brings the shell forward.
+    case "idle":
+      return view === "chat" ? "shell" : view
     case "tapShell":
       return view === "shell" ? "exploded" : view
     case "showRings":
@@ -38,6 +41,11 @@ export function shellForward(view: ShellView): boolean {
 
 export function ringsOpen(view: ShellView): boolean {
   return view === "exploded"
+}
+
+// Desktop: the projects rail lists the same projects as the marks round the shell, so it shows only beside the chat.
+export function railHidden(view: ShellView): boolean {
+  return shellForward(view)
 }
 
 // The chat cannot be reached (tab, tap, screen reader) while the shell is in front.

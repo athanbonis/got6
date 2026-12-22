@@ -13,7 +13,10 @@ export interface KindSection {
 export function kindRows(facts: KindFacts, view: SettingsView | null): SettingRow[] {
   return facts.honours.flatMap((feature) => {
     const def = FEATURE_SETTINGS[feature]
-    return def === undefined ? [] : [settingRow(def, view)]
+    if (def === undefined) return []
+    const row = settingRow(def, view)
+    // Why artifacts are off now goes after the row's own note.
+    return [feature === "artifacts" && facts.artifactsOff ? { ...row, note: `${row.note} ${facts.artifactsOff}` } : row]
   })
 }
 

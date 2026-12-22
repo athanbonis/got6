@@ -12,6 +12,7 @@ import { FormattedText } from "./FormattedText.js"
 import { cardBox, keepBox, type KeptText, keptText, PHONE_LEAD_BOX, unsentTexts } from "./keptText.js"
 import { LeadIcon } from "./LeadIcon.js"
 import { PhoneSet } from "./PhoneSet.js"
+import { ResearchPill, ResearchSwitch, researchLines, useResearch } from "./ResearchFirst.js"
 import { leadDeskErrorText } from "./leadDesk.js"
 import { answerCard, answerCardTyped, dismissCard, fetchMe, fetchPhoneLead, pairPhone, sendLeadJob, sendToLeadPane } from "./phoneApi.js"
 import { aboutPrefix, guessDeviceName, NO_VOICE_HINT, pairErrorText, PHONE_HTTP_SHORT, PLAIN_HTTP_WARNING, sendRoute, showsHttpWarning } from "./phoneView.js"
@@ -231,6 +232,11 @@ function LeadScreen({ kept, onSignedOut }: { kept: KeptText; onSignedOut: () => 
     await load()
   }
 
+  // Research first: its cards sit in the chat by time, its switch by the box.
+  const research = useResearch()
+  const cardsNow = researchLines(research, Date.now())
+  const chat = [...(view?.messages ?? []).map((message) => ({ at: Date.parse(message.at), message, card: null })), ...cardsNow.map((card) => ({ at: card.at, message: null, card }))].sort((a, b) => a.at - b.at)
+
   const lead = view?.lead ?? null
   const leadName = lead?.name ?? "Lead"
   const decisions = view?.decisions ?? []
@@ -258,7 +264,8 @@ function LeadScreen({ kept, onSignedOut }: { kept: KeptText; onSignedOut: () => 
       </header>
       {failed && <p className="inline-error small">Can't reach Got6 right now. Still trying.</p>}
       <ol className="phone-chat" aria-live="polite">
-        {view?.messages.map((message) => {
+        {chat.map(({ message, card }) => {
+          if (message === null) return <li key={card.key}>{card.node}</li>
           if (message.full !== undefined) return <SystemLineRow key={message.id} line={message.text} full={message.full} at={message.at} />
           if (message.from === "note")
             return (
@@ -280,7 +287,7 @@ function LeadScreen({ kept, onSignedOut }: { kept: KeptText; onSignedOut: () => 
             </li>
           )
         })}
-        {view !== null && view.messages.length === 0 && <li className="muted">No messages yet.</li>}
+        {view !== null && chat.length === 0 && <li className="muted">No messages yet.</li>}
       </ol>
       {waiting > 0 && (
         <section ref={cards} className="phone-cards" aria-label="Decisions">
@@ -304,12 +311,14 @@ function LeadScreen({ kept, onSignedOut }: { kept: KeptText; onSignedOut: () => 
           <button type="button" className="btn small" disabled={sending} onClick={() => void send(STAND_QUESTION, false)}>
             Where we stand?
           </button>
+          <ResearchSwitch research={research} />
           {waiting > 0 && (
             <button type="button" className="btn small" onClick={() => cards.current?.scrollIntoView({ block: "start" })}>
               Decisions {waiting}
             </button>
           )}
         </div>
+        <ResearchPill research={research} />
         <div className="phone-box">
           <textarea ref={box} value={text} onChange={(event) => setText(event.target.value)} rows={1} placeholder={`Message ${lead?.name ?? "the lead"}`} aria-label="Message" />
           <button type="submit" className="btn primary phone-send" aria-label={sending ? "Sending" : "Send"} disabled={sending || text.trim() === ""}>

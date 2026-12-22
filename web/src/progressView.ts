@@ -1,12 +1,12 @@
 import { questionOf, isOpenDecision, type Decision } from "../../src/shared/leadDesk.js"
+import { gateUnblocked, planWaitsOn } from "../../src/shared/planGate.js"
 import { planPrUrl, type PlanState, type SpacePlan } from "../../src/shared/leadPlan.js"
-import type { Agent, PendingFollowUp, PendingPermission, Space } from "../../src/shared/types.js"
-import type { JobGroups, ProgressJob } from "./progress.js"
+import type { Agent, FinishedJob, PendingFollowUp, PendingPermission, Space } from "../../src/shared/types.js"
 import { formatClock } from "./format.js"
-import { minutesText, stepLabel } from "./progress.js"
+import { toPlainText } from "./richText.js"
 
-// The Progress tab's other groups: the lead's plan, what is queued, what waits for the owner, what is done today.
-// Pure, so the components only draw it.
+// The lead's plan as rows, its one-line summary and the plan actions' texts; what is queued, what waits for the owner
+// and what is done today. Pure, so the components only draw it.
 
 export const prUrl = planPrUrl
 export const runUrl = (repo: string, number: number): string => `https://github.com/${repo}/actions/runs/${number}`
@@ -60,16 +60,12 @@ export interface StepRow {
   waitingOn: string | null
   // A gate step nothing else holds back: it needs the owner's OK.
   needsOk: boolean
-  canUp: boolean
-  canDown: boolean
 }
-
-const settled = (state: PlanState): boolean => state === "done" || state === "skipped"
 
 // The plan as steps to draw: blocked and needs-OK worked out from `after` and `gate`. Empty without a plan.
 export function stepRows(plan: SpacePlan | undefined): StepRow[] {
   if (plan === undefined) return []
-  const waiting = (item: SpacePlan["items"][number]): string | null => (item.state === "open" ? ((item.after ?? []).find((name) => plan.items.some((other) => other.text === name && !settled(other.state))) ?? null) : null)
+  const waiting = (item: SpacePlan["items"][number]): string | null => planWaitsOn(plan, item)
   const now = plan.items.findIndex((item) => item.state === "open" && waiting(item) === null)
   return plan.items.map((item, index) => {
     const waitingOn = waiting(item)
@@ -84,9 +80,7 @@ export function stepRows(plan: SpacePlan | undefined): StepRow[] {
       result: item.result ? { label: item.result.label, url: item.result.url ?? null } : null,
       branch: item.branch ?? null,
       waitingOn,
-      needsOk: item.gate === true && item.state === "open" && waitingOn === null,
-      canUp: index > 0,
-      canDown: index < plan.items.length - 1,
+      needsOk: gateUnblocked(plan, item),
     }
   })
 }
@@ -135,21 +129,23 @@ export function followUpRows(followUps: readonly PendingFollowUp[] | undefined):
 
 export interface WaitingRow {
   key: string
-  // "ask": an Allow / Deny ask in Messages; "card": a decision card on the Lead page.
+  // "ask": an Allow / Deny ask; "card": a decision card. Both sit in the deck.
   kind: "ask" | "card"
   who: string
   title: string
   action: "Answer" | "Review"
 }
 
-// What waits on the owner here: Allow / Deny asks of this space's agents (Review), and open cards about the space
-// (Answer; Review when an option does something, such as a merge). Oldest first.
+// What waits on the owner here: Allow / Deny asks of this space's agents (Review), and open cards about the space or
+// one of its agents (Answer; Review when an option does something, such as a merge). Oldest first.
 export function waitingRows(input: { spaceId: string; agents: readonly Pick<Agent, "paneId" | "name">[]; asks: readonly PendingPermission[]; decisions: readonly Decision[] }): WaitingRow[] {
+  const mine = (pane: string | null | undefined): boolean => input.agents.some((agent) => agent.paneId === pane)
   const asks = input.asks
-    .filter((ask) => input.agents.some((agent) => agent.paneId === ask.paneId))
+    .filter((ask) => mine(ask.paneId))
     .map((ask) => ({ at: ask.at, row: { key: `ask-${ask.id}`, kind: "ask" as const, who: input.agents.find((agent) => agent.paneId === ask.paneId)?.name ?? "An agent", title: ask.description === "" ? `use ${ask.toolName}` : `${ask.toolName}: ${ask.description}`, action: "Review" as const } }))
+  const here = (decision: Decision): boolean => (decision.about.workspaceId === null ? mine(decision.about.paneId ?? decision.raisedBy?.paneId) : decision.about.workspaceId === input.spaceId)
   const cards = input.decisions
-    .filter((decision) => isOpenDecision(decision) && decision.options.length > 0 && decision.about.workspaceId === input.spaceId)
+    .filter((decision) => isOpenDecision(decision) && decision.options.length > 0 && here(decision))
     .map((decision) => ({
       at: Date.parse(decision.bumpedAt ?? decision.at) || 0,
       row: { key: `card-${decision.id}`, kind: "card" as const, who: cardWho(decision), title: withoutWho(questionOf(decision), cardWho(decision)), action: decision.actions?.some((action) => action !== null) === true ? ("Review" as const) : ("Answer" as const) },
@@ -169,38 +165,64 @@ export interface DoneRow {
   key: string
   // "14:20"
   time: string
+  // What was done, or "finished" when the agent never said.
   text: string
+  who: string
 }
 
 export const clock = (at: number): string => formatClock(new Date(at).toISOString())
 
-function doneText(job: ProgressJob): string {
-  const took = job.startedAt === null || job.finishedAt === null ? null : minutesText(job.finishedAt - job.startedAt)
-  return [`${job.name} finished`, job.steps ? (job.steps.done >= job.steps.total ? `${job.steps.total} steps` : stepLabel(job.steps)) : null, took].filter((part) => part !== null).join(" · ")
+const MAX_DONE_TEXT = 90
+// A first sentence shorter than this ("Done.") says too little alone.
+const MIN_DONE_TEXT = 16
+
+// The reply's first sentence as one short plain line; "" when it has no words.
+export function doneText(said: string): string {
+  const [first = "", ...more] = toPlainText(said)
+    .split("\n")
+    .map((part) => part.replace(/^[•\s]+/, "").replace(/\s+/g, " ").trim())
+    .filter((part) => part !== "")
+  // "# Done" on its own line leads into the next one.
+  const line = first.length >= MIN_DONE_TEXT || more.length === 0 ? first : `${first}${/[.!?:]$/.test(first) ? "" : ":"} ${more.join(" ")}`
+  let end = line.length
+  for (const stop of line.matchAll(/[.!?](?=\s)/g)) {
+    if (stop.index + 1 < MIN_DONE_TEXT) continue
+    end = stop.index
+    break
+  }
+  const sentence = line.slice(0, end).replace(/[.:]$/, "")
+  if (sentence.length <= MAX_DONE_TEXT) return sentence
+  const cut = sentence.slice(0, MAX_DONE_TEXT - 1)
+  const space = cut.lastIndexOf(" ")
+  return `${(space > MAX_DONE_TEXT / 2 ? cut.slice(0, space) : cut).trimEnd()}…`
 }
 
-// Finished jobs today, newest first.
-export function doneRows(groups: Pick<JobGroups, "recent" | "today">): DoneRow[] {
-  return [...groups.recent, ...groups.today]
-    .filter((job) => job.finishedAt !== null)
-    .sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))
-    .map((job) => ({ key: job.paneId, time: clock(job.finishedAt ?? 0), text: doneText(job) }))
-}
-
-// A running row's short second line: steps, and "helpers working" while only they work.
-export function jobMeta(job: ProgressJob): string {
-  const parts: string[] = [job.kind]
-  if (job.steps && job.steps.total > 0) parts.push(`${job.steps.done} of ${job.steps.total}`)
-  if (job.helperWorking) parts.push("helpers working")
-  return parts.join(" · ")
+// The space's jobs finished on this device's today, newest first. A done plan step names the job that ticked it: its
+// agent's first one after the step began.
+export function doneRows(space: Pick<Space, "finished" | "plan">, now: number): DoneRow[] {
+  const today = new Date(now).toDateString()
+  const jobs = (space.finished ?? []).filter((job) => new Date(job.at).toDateString() === today)
+  const steps = new Map<string, string>()
+  for (const item of space.plan?.items ?? []) {
+    if (item.state !== "done" || item.agent === undefined) continue
+    const job = jobs.findLast((one: FinishedJob) => one.paneId === item.agent && one.at >= item.at)
+    if (job !== undefined && !steps.has(job.id)) steps.set(job.id, item.text)
+  }
+  return jobs.map((job) => ({ key: job.id, time: clock(Date.parse(job.at)), text: steps.get(job.id) ?? (doneText(job.said) || "finished"), who: job.name }))
 }
 
 // What a refused plan action says; the plan is shown again from the server anyway.
 export function planErrorText(code: string): string {
   if (code === "no_step" || code === "no_plan") return "The lead changed the plan. It shows again now."
-  if (code === "not_open" || code === "not_skipped" || code === "not_gate") return "That step already changed."
+  if (code === "not_open" || code === "not_gate") return "That step already changed."
   if (code === "network") return "No answer from Got6."
   return "Could not do that."
+}
+
+export function finishErrorText(code: string): string {
+  if (code === "at_work") return "Something started here just now, so it is not marked finished."
+  if (code === "network") return "No answer from Got6."
+  return "Could not save that."
 }
 
 // What "Ask why" puts in the box to the lead.

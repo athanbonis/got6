@@ -1,5 +1,39 @@
 # Changelog
 
+## v0.19.0
+
+### New
+
+- Presets: one chip in the top bar of the lead chat, on phone and desktop, shows the preset everything runs on and the lead's Ask or Auto. A preset is one set of picks for each role (lead, builder, reviewer, quiet): where it runs, the model and the effort. Three come built in (Thrifty, Standard, Deep) and can be edited or reset; you can add your own. Tap a role's line to change it with the model picker. Switching asks first, shows what changes per role, then moves running agents once each is idle; nothing is cut off mid-turn. An agent on its own pick is moved back, and its model picker says what the preset would run it on, with a way back. A project can have its own preset in its Settings (Agents), which replaces "Models by role". On the first start, each project's role choices become that project's preset and the lead's choice becomes "My setup", so nothing starts differently. Ask / Auto moved into the preset sheet. Each preset shows a rough guess of its cost per hour: one busy agent per role at list prices, leaving out roles whose model has no known price.
+- Research first: for a new feature, an agent first looks at how others solved it and writes short notes to `research/<topic>.md`, then the builder starts from them. A switch in the lead's composer (in the + menu on a phone) turns it on for the next task, with a cap over the box: $1 and 10 minutes on Sonnet by default, shown as tokens on a Claude login. Change sets $0.50 to $5, 5 to 20 minutes and the model, and can make that the default. In the Standard preset the lead offers it with one tap (Research first / Build now); Deep runs it with $2 and 20 minutes; Thrifty never suggests it, and your own presets have it off until you set it. Small fixes never get it. At the cap it stops, the builder starts on the notes so far, and "$1 more" lets it go on and tells the builder when the notes change. The notes open in the usual preview chip. The research agent is not ended to free an agent slot while it is still researching; if it is gone, "$1 more" starts a new one on the notes file. Each preset's research line is editable (off, suggest or on, and the cap). The switch and cards also work on a lead-only phone.
+- Model picker: with more than one Claude account, an Account row under Claude login picks the account for that agent alone, or for the lead. The default and the space's account are marked. Switching account starts a fresh session with a handover note, since each login keeps its own history; mid-turn it waits for the turn. Picking the space's account again (the default, for the lead) makes it follow that again. With one account the picker is unchanged.
+- claude.ai artifacts: Claude agents can create and update artifacts in the space's claude.ai account. A link card under the reply opens it; it stays private until you share it. Deleting one asks you first. On by default for agents on a claude.ai login (Settings > Claude), never for the lead or read-only jobs; with an API key, on another provider, or when the account turns it off, Settings says why. The lead sees each agent's latest links.
+- Shell view: each project gets a mark round the drawing, saying how many agents run, how many cards wait for you, stuck (in red) or idle. The drawing stays whole and keeps moving. Marks drift slowly, running ones a little more; what needs you or is stuck stays still, and so does everything with reduced motion on. A phone shows six marks and a wide window ten, the most urgent first; the rest fold into one "+N" mark that lists them. On a phone with no card open the drawing is a little smaller, so names fit beside it. Long names wrap and are cut to fewer lines when there is little height, so none overlaps or runs off the screen.
+- Shell view: a project with no agent, plan or follow-up left keeps a faint mark saying what is left ("2 PRs to review", "PR in draft") until you say it is finished. Once all its PRs are merged it asks "Finished?": Finished takes the mark off until new work starts there (an agent, a plan or a new PR), Keep leaves it and asks again after another PR is merged. You can also mark it finished earlier, from its panel.
+- Shell view: tapping a mark opens a short panel where the cards sit: done steps folded to one line, then Now (each running step or agent, what it does and, when its step list says, how far it is), Next (queued steps in order, with what each waits on, then the lead's queued messages and follow-ups), Waiting on you, and Done today. A project with no plan lists its agents. Tapping a step opens its why, time, branch, PR and result, or the running agent's step checklist. Done today lists every job finished today in the project, also by agents ended, renamed or removed since, and after a restart; it opens by itself when nothing runs.
+- Shell view: tapping a project with a card for you goes straight to the card; a second tap opens its panel. Each row under Waiting on you opens its own card, or the project's first card when that one is gone. A plan step waiting on your OK has Approve, Not now and Ask why in the panel, and Open goes to the project's messages.
+- Shell view: after 3 minutes without a touch, key or scroll on the Lead page, the shell comes to the front by itself. Never while you write, record, listen, select text or have something open, while the lead is working or asks for permission, or with a message you have not read. Back to chat, Esc or just typing brings the chat back.
+- Shell view: Back to chat says "1 new" (or how many) when the lead writes while the shell is in front.
+
+### Changed
+
+- Shell view on desktop: the projects sidebar is hidden while it is open, as the marks show the same projects. The drawing and marks use the full width; a Decision card keeps its width, centred. Back to chat, Esc or any other way out brings the sidebar back as it was, open or folded, with anything half typed in it.
+
+### Removed
+
+- The progress ring in the top bar and the project's Progress tab. The shell view shows each project's progress, with the tab's content in its project panel, and an old Progress link opens the project's messages. Unskip, and moving steps up or down, went with it, on the server too; the lead can still change the plan.
+
+### Fixed
+
+- Shell view: Back to chat keeps your place in the chat when you had scrolled up with a Decision card open, instead of jumping to the end.
+- Phone: a long second or later option on a Decision card wraps inside the card instead of running off its edge, in the chat and in the shell view.
+- The lead is told, once, when a plan step starts waiting for your OK, and its status lists the step under "Needs the owner" until you answer.
+- Model picker: the picked effort shows a full outline, first and last segments too.
+- Model picker: an agent or the lead on a model the list no longer shows (an older one it was started on) now shows that model, marked as picked. The "its own pick" and "now" notes stay close to the model's name on wide screens.
+- Model picker: an agent that isn't installed now shows under "Where it runs", dimmed and marked "Not installed", instead of being left out. Tapping it points to Setup.
+- Page previews: mockup pages with a contents line of jump links no longer show as "Held". A small link that only jumps within the page is now a warning, and a link that wraps onto two lines no longer counts as overlapping. A page that is held says why in plain words ("Held: text overlaps on a phone") and has an Open anyway button. Pages held under the old rules are checked again.
+- Phone: opening the + menu in the lead's chat puts its tools on their own row above the text, so the message field keeps its width and nothing wraps.
+
 ## v0.18.0
 
 ### New

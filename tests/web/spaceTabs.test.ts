@@ -1,8 +1,8 @@
 import { expect, test } from "vitest"
 import { parseStoredTab, SPACE_TABS, tabFor, tabKeyIndex, tabOnSpace } from "../../web/src/spaceTabs.js"
 
-test("the tabs are Messages, About, Settings, Links and Progress, in that order", () => {
-  expect(SPACE_TABS.map((tab) => tab.label)).toEqual(["Messages", "About", "Settings", "Links", "Progress"])
+test("the tabs are Messages, About, Settings and Links, in that order", () => {
+  expect(SPACE_TABS.map((tab) => tab.label)).toEqual(["Messages", "About", "Settings", "Links"])
 })
 
 test("a stored tab only applies to its own space", () => {

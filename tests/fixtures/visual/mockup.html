@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mockup with a contents line</title>
+<style>
+body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#111418;color:#e6e8eb}
+header{padding:12px 20px} h1{font-size:18px;margin:0 0 8px}
+nav a{color:#9cc3ff;margin-right:16px;text-decoration:none}
+section{padding:20px} p{margin:4px 0;color:#c3c8ce}
+img{display:block;width:120px;height:80px;cursor:zoom-in}
+img.big{position:fixed;inset:0;margin:auto;width:80vw;height:auto;z-index:9}
+</style>
+<header><h1>Mockup with a contents line</h1><nav> <a href="#one">1. The first view</a><a href="#two">2. A longer second view name</a><a href="#three">3. A third view that wraps on a phone</a><a href="#four">4. The last one</a> </nav></header>
+<section id="one"><p>Made-up data. Tap a shot to enlarge.</p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" alt="First view" width="120" height="80"></section>
+<section id="two"><p>The second view.</p></section>
+<section id="three"><p>The third view.</p></section>
+<section id="four"><p>The last view.</p></section>
+<script>document.addEventListener('click',e=>{if(e.target.tagName==='IMG')e.target.classList.toggle('big')})</script>
+</html>

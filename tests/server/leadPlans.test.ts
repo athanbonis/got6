@@ -134,3 +134,56 @@ test("the state shows each agent's whole queue, and the plan and waiting follow-
   expect(withPlanAndFollowUps({ id: "w1" }, plan, waiting.get("w1"))).toMatchObject({ plan, followUps: [{ id: "a" }, { id: "c" }] })
   expect(withPlanAndFollowUps({ id: "w2" }, undefined, undefined)).toEqual({ id: "w2" })
 })
+
+const idle = () => false
+
+test("a gate step comes back once when it opens, also after a restart and a repeated set", async () => {
+  const dir = await tempDir("plans-")
+  const plans = createLeadPlans(await openLeadPlans(dir), () => DAY)
+  const items = [{ text: "build", pr: { repo: "o/r", number: 7 } }, { text: "merge", gate: true, after: ["build"] }]
+  plans.set("w1", items)
+  expect(plans.gates("w1", idle)).toEqual([])
+  expect(plans.takeGates("w1", idle)).toEqual([])
+  plans.tick(new Set(["o/r#7"]), () => null)
+  expect(plans.gates("w1", idle).map((item) => item.text)).toEqual(["merge"])
+  expect(plans.takeGates("w1", idle).map((item) => item.text)).toEqual(["merge"])
+  expect(plans.takeGates("w1", idle)).toEqual([])
+  await plans.saved()
+  const again = createLeadPlans(await openLeadPlans(dir), () => DAY)
+  expect(again.takeGates("w1", idle)).toEqual([])
+  expect(again.gates("w1", idle).map((item) => item.text)).toEqual(["merge"])
+  // Set again, closed and opened again: still told.
+  again.set("w1", [{ ...items[0]!, done: false }, items[1]!])
+  expect(again.gates("w1", idle)).toEqual([])
+  again.set("w1", [{ ...items[0]!, done: true }, items[1]!])
+  expect(again.takeGates("w1", idle)).toEqual([])
+})
+
+test("a gate step open at set counts as told; one held by its busy agent does not", () => {
+  const plans = createLeadPlans(undefined, () => DAY)
+  const items = [{ text: "merge", gate: true, agent: "w1:p1" }]
+  plans.set("w1", items, idle)
+  expect(plans.gates("w1", idle)).toHaveLength(1)
+  expect(plans.takeGates("w1", idle)).toEqual([])
+  const busy = (paneId: string) => paneId === "w1:p1"
+  plans.set("w2", items, busy)
+  expect(plans.gates("w2", busy)).toEqual([])
+  expect(plans.takeGates("w2", busy)).toEqual([])
+  expect(plans.takeGates("w2", idle)).toHaveLength(1)
+})
+
+test("a waiting gate step goes with approve, skip, removal and the day's end", () => {
+  const clock = { now: DAY }
+  const plans = createLeadPlans(undefined, () => clock.now)
+  const texts = () => plans.gates("w1", idle).map((item) => item.text)
+  plans.set("w1", [{ text: "a", gate: true }, { text: "b", gate: true }, { text: "c", gate: true }, { text: "d", gate: true }])
+  plans.mark("w1", "a", "approve")
+  plans.mark("w1", "b", "skip")
+  expect(texts()).toEqual(["c", "d"])
+  plans.set("w1", [{ text: "d", gate: true }, { text: "build" }, { text: "e", gate: true, after: ["build"] }])
+  expect(texts()).toEqual(["d"])
+  plans.mark("w1", "build", "skip")
+  clock.now += 24 * 3_600_000
+  expect(texts()).toEqual([])
+  expect(plans.takeGates("w1", idle)).toEqual([])
+})

@@ -79,6 +79,12 @@ test("kind and fixed places list their own models", () => {
   expect(modelRows(local, [opus], null, "", false, []).map((row) => row.id)).toEqual(["qwen"])
 })
 
+test("the model on now shows even when the kind's list lacks it, by name when known", () => {
+  const rows = modelRows(login, [opus], null, "", false, ["claude-opus-5-1", null, "claude-opus-5-1"], new Map([["claude-opus-5-1", "Opus 5.1"]]))
+  expect(rows.map((row) => [row.id, row.label])).toEqual([["opus", "Opus 5.5"], ["claude-opus-5-1", "Opus 5.1"]])
+  expect(modelRows(login, [opus], null, "", false, ["opus", "odd-id"]).map((row) => row.label)).toEqual(["Opus 5.5", "odd-id"])
+})
+
 test("a place that isn't ready says why, with its fix", () => {
   expect(blockedText(login)).toBeNull()
   expect(blockedText({ ...login, state: "signed-out" })).toEqual({ text: "Claude login isn't signed in. Sign in once and it shows here as ready.", fix: "Sign in" })
@@ -87,6 +93,8 @@ test("a place that isn't ready says why, with its fix", () => {
   expect(placeBadge(login)).toBeNull()
   expect(placeBadge(local)).toBe("Not set up")
   expect(placeBadge({ ...login, state: "signed-out" })).toBe("Not signed in")
+  expect(placeBadge({ ...login, state: "not-installed" })).toBe("Not installed")
+  expect(blockedText({ ...login, state: "not-installed" })?.fix).toBe("Open Setup")
 })
 
 test("how long ago the list was read", () => {

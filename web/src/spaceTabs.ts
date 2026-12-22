@@ -1,18 +1,17 @@
 import { isRecord } from "../../src/shared/guards.js"
 
-export type SpaceTab = "messages" | "about" | "settings" | "links" | "progress"
+export type SpaceTab = "messages" | "about" | "settings" | "links"
 
 export interface ChosenTab {
   spaceId: string
   tab: SpaceTab
 }
 
-export const SPACE_TABS: readonly { id: SpaceTab; label: string; icon: "messages" | "details" | "sliders" | "links" | "steps" }[] = [
+export const SPACE_TABS: readonly { id: SpaceTab; label: string; icon: "messages" | "details" | "sliders" | "links" }[] = [
   { id: "messages", label: "Messages", icon: "messages" },
   { id: "about", label: "About", icon: "details" },
   { id: "settings", label: "Settings", icon: "sliders" },
   { id: "links", label: "Links", icon: "links" },
-  { id: "progress", label: "Progress", icon: "steps" },
 ]
 
 const STORAGE_KEY = "got6.spaceTab"

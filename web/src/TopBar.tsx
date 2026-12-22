@@ -5,7 +5,7 @@ interface TopBarProps {
   start: ReactNode
   // Right zone, after the live slot: the panels button, the usage rings on wide windows, the profile.
   end: ReactNode
-  // The fixed place of the progress ring and the Lead's Auto, first in the right zone.
+  // The fixed place of the preset chip, first in the right zone.
   live: ReactNode
 }
 

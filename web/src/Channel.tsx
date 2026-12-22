@@ -41,7 +41,6 @@ import { SpaceSettingsPanel } from "./SpaceSettingsPanel.js"
 import { usePageInStep, type PhoneSpace } from "./PhoneSpace.js"
 import { tabOfPage, type SpacePage } from "./spacePages.js"
 import { SpaceHeader } from "./SpaceHeader.js"
-import { ProgressPanel } from "./ProgressPanel.js"
 import { SpaceLinksPanel } from "./SpaceLinksPanel.js"
 import { panelDomId, tabDomId } from "./SpaceTabList.js"
 import { readChosenTab, saveChosenTab, tabFor, tabOnSpace, type ChosenTab, type SpaceTab } from "./spaceTabs.js"
@@ -146,7 +145,7 @@ interface ChannelProps {
   inDrawer?: boolean
   // Tool calls of this channel's agents waiting for Allow or Deny.
   permissions?: readonly PendingPermission[]
-  // The lead's cards, for the Progress tab's "Waiting on you"; "Answer" on one opens them on the Lead page.
+  // The lead's cards, for an agent's blocked line; tapping one opens them on the Lead page.
   decisions?: readonly Decision[]
   onOpenCards?: () => void
   // More rows in the feed, each placed before the first message after at.
@@ -727,22 +726,6 @@ export function Channel(props: ChannelProps) {
       </div>
       <div className="space-tab-panel" role="tabpanel" id={panelDomId(tabIdBase, "links")} aria-labelledby={tabDomId(tabIdBase, "links")} hidden={tab !== "links"}>
         {tab === "links" && <SpaceLinksPanel key={space.id} space={space} disabled={!engineUp} onSaved={props.onAboutSaved} />}
-      </div>
-      <div className="space-tab-panel" role="tabpanel" id={panelDomId(tabIdBase, "progress")} aria-labelledby={tabDomId(tabIdBase, "progress")} hidden={tab !== "progress"}>
-        {tab === "progress" && (
-          <ProgressPanel
-            space={space}
-            agents={members}
-            messages={messages}
-            kinds={props.kinds}
-            decisions={props.decisions ?? []}
-            asks={props.permissions ?? []}
-            engineUp={engineUp}
-            onPlanChanged={() => void props.onAboutSaved()}
-            onAskLead={props.onAskLead}
-            onOpenWaiting={(row) => (row.kind === "card" && !deckHere ? props.onOpenCards?.() : spaceTab.choose("messages"))}
-          />
-        )}
       </div>
       {/* Kept mounted while hidden, so the feed keeps its scroll and the message box its text. */}
       <div className="messages-panel" role="tabpanel" id={panelDomId(tabIdBase, "messages")} aria-labelledby={tabDomId(tabIdBase, "messages")} hidden={tab !== "messages"}>

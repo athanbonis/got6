@@ -11,6 +11,8 @@ import { readEnv } from "./core/env.js"
 import { fileURLToPath } from "node:url"
 import type { Message } from "../shared/types.js"
 import { buildApp } from "./http/app.js"
+import { builtInPicks, openPresetStore } from "./presets/presetStore.js"
+import { NO_PICK } from "../shared/presets.js"
 import { LEAD_DEFAULT_NAME, LEAD_SPACE_LABEL } from "../shared/leadDesk.js"
 import { createMemoryLeadDesk, type LeadDesk } from "./lead/leadDesk.js"
 import { createLeadDone, type LeadDone } from "./lead/leadDone.js"
@@ -35,6 +37,7 @@ import { openAccountsStore, type AccountsStore } from "./usage/accountsStore.js"
 import type { ActivityLog } from "./messages/activityLog.js"
 import { readKitTemplate } from "./kit/kitAssets.js"
 import { openVisualStore, type VisualStore } from "./gates/visualStore.js"
+import { RULES_VERSION } from "../shared/visualHold.js"
 import type { PageChecker } from "./gates/visualBrowser.js"
 import type { LeadPlansStore } from "./lead/leadPlans.js"
 import type { SpacePlan } from "../shared/leadPlan.js"
@@ -155,6 +158,7 @@ function seedMessages(now: number, transcriptPath: string): Message[] {
         "The cron job has no owner listed, so nobody has signed off on moving it yet.",
         "Nothing is changed yet; this is only the plan.",
       ].join("\n"),
+      artifacts: [{ url: "https://claude.ai/artifact/queue-move-plan", title: "Queue move plan", verb: "created" }],
     },
     { ...from("w2:p1", "planner", 3), kind: "prompt", text: "Looks good. The data team owns the cron job, go ahead.", queued: true },
     { ...from("w3:p1", "ui-polish", 95), kind: "prompt", text: "The dark theme buttons are hard to read. Fix the contrast.", queued: false },
@@ -178,6 +182,23 @@ function seedMessages(now: number, transcriptPath: string): Message[] {
       transcriptPath: "",
       text: "Opened https://github.com/example-org/docs-site/pull/42.\nThe install page and the quick start now say Node 22.",
     },
+  ]
+}
+
+// --done-today: work finished today by agents ended since, in docs-site and in a project with no agents left (search).
+const ENDED_SPACE = { id: "w5", label: "search" }
+
+function endedWork(now: number): Message[] {
+  const job = (workspaceId: string, paneId: string, agentName: string, minutesAgo: number, task: string, text: string): Message[] => {
+    const from = (minutes: number) => ({ id: randomUUID(), workspaceId, paneId, agentName, agentType: "claude", at: new Date(now - minutes * MINUTE_MS).toISOString() })
+    return [{ ...from(minutesAgo + 12), kind: "prompt", text: task, queued: false }, { ...from(minutesAgo), kind: "reply", transcriptPath: "", text }]
+  }
+  return [
+    ...job("w4", "w4:e1", "link-checker", 95, "Fix the dead links.", "**Fixed 14 dead links** in the guides. Two pages had moved."),
+    ...job("w4", "w4:e2", "search-index", 48, "Index the changelog.", "The search box now finds changelog entries, and results open at the right heading instead of the top of the page."),
+    ...job("w4", "w4:e2", "search-index", 25, "Is the build still fast?", "The build takes 21 s, 2 s more than before."),
+    ...job("w5", "w5:e1", "ranking", 70, "Rank exact matches first.", "Exact matches now rank first. All 48 search tests pass."),
+    ...job("w5", "w5:e2", "typo-help", 33, "Handle small typos.", "Done.\nOne-letter typos now find the right page."),
   ]
 }
 
@@ -580,9 +601,9 @@ async function demoPages(dir: string, now: number): Promise<{ folder: string; he
   const store = await openVisualStore(null)
   const entry = async (file: string, held: boolean, issues: string[]) => {
     const real = await realpath(file)
-    await store.put(real, { mtime: Math.round((await stat(real)).mtimeMs), held, errors: issues.length, warnings: held ? 1 : 0, issues, readMinutes: held ? 1.4 : 0.6, fixing: held, checkedAt: now })
+    await store.put(real, { mtime: Math.round((await stat(real)).mtimeMs), held, errors: issues.length, warnings: held ? 1 : 0, issues, readMinutes: held ? 1.4 : 0.6, fixing: held, checkedAt: now, rules: RULES_VERSION })
   }
-  await entry(held, true, ["contrast: .pill.warn text is 2.9:1 (needs 4.5:1) @.pill.warn", "overflow: table is wider than the screen at 390px @table", "spacing: touch target is 28px high (needs 44px) @.row button"])
+  await entry(held, true, ["overlap: phone: span.label overlaps span.value @span.label", "h-overflow: phone: content 520px wide in 390px", "contrast: 1.9:1 (needs 4.5) \"Last 30 days\" @.pill.warn"])
   await entry(passed, false, [])
   return { folder, held, passed, visual: { store, checker: { check: async () => ({ state: "not_checked", reason: "demo" }) } } }
 }
@@ -599,6 +620,8 @@ async function run(): Promise<void> {
   const transcriptPath = path.join(dir, "demo-session.jsonl")
   await writeFile(transcriptPath, seedTranscript(), "utf8")
   const snapshot = engineDown ? null : demoSnapshot()
+  const ended = process.argv.includes("--done-today")
+  if (ended) snapshot?.spaces.push(ENDED_SPACE)
   const pages = await demoPages(dir, Date.now())
   // ui-polish works inside the pages folder, so its page links are allowed previews.
   const polish = snapshot?.agents.find((agent) => agent.paneId === "w3:p1")
@@ -608,7 +631,7 @@ async function run(): Promise<void> {
   const artifactStore = createMemoryArtifactStore()
   const artifacts = await seedArtifacts(artifactStore, desk?.leadDesk ?? null)
   const polishSays = (minutesAgo: number, text: string): Message => ({ id: randomUUID(), workspaceId: "w3", paneId: "w3:p1", agentName: "ui-polish", agentType: "claude", at: new Date(Date.now() - minutesAgo * MINUTE_MS).toISOString(), kind: "reply", transcriptPath: "", text })
-  const messages = [...seedMessages(Date.now(), transcriptPath), polishSays(8, `Usage report:\n\n${pages.held}`), polishSays(4, `Compare view, passes the check:\n\n${pages.passed}`), polishSays(3.5, cachedShots(pages.folder)), ...artifacts.map((entry, index) => polishSays(3 - index * 0.1, `${entry.type[0].toUpperCase()}${entry.type.slice(1)}:\n\n${artifactLine(entry.id)}`)), ...(desk?.messages ?? [])]
+  const messages = [...seedMessages(Date.now(), transcriptPath), polishSays(8, `Usage report:\n\n${pages.held}`), polishSays(4, `Compare view, passes the check:\n\n${pages.passed}`), polishSays(3.5, cachedShots(pages.folder)), ...artifacts.map((entry, index) => polishSays(3 - index * 0.1, `${entry.type[0].toUpperCase()}${entry.type.slice(1)}:\n\n${artifactLine(entry.id)}`)), ...(desk?.messages ?? []), ...(ended ? endedWork(Date.now()) : [])]
   await writeFile(path.join(dir, "messages.jsonl"), messages.map((message) => `${JSON.stringify(message)}\n`).join(""), "utf8")
   await writeFile(path.join(dir, "managed.json"), JSON.stringify([...new Set(messages.map((message) => message.paneId))]), "utf8")
 
@@ -647,7 +670,12 @@ async function run(): Promise<void> {
   // GOT6_DEMO_SPEND_CAP=1: one agent past an agent cap, so the spend-cap card shows (the real service, invented counts).
   let demoCap = 150_000
   const spendCap = process.env.GOT6_DEMO_SPEND_CAP === "1" ? createSpendCap({ used: (paneId) => (paneId === "w1:p1" ? 152_300 : 0), limitsOf: () => ({ agent: demoCap, space: null }), setLimit: async (_space, _kind, tokens) => void (demoCap = tokens), stop: async () => undefined }) : undefined
-  const app = buildApp({ ownerProfile, ...(desk ? { schedule: { initial: demoSchedule(Date.now()), save: () => undefined } } : {}), ...(spendCap ? { spendCap } : {}), artifactStore, providers, ...(extra ? { accounts: extra.accounts, activity: extra.activity } : desk ? { activity: demoLeadActivity(Date.now(), desk.proofCardId) } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), ...(PROOF_ROOT === undefined ? {} : { prStatusGh: demoGh }), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun || process.argv.includes("--no-asks"), withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}), ...(phoneDemo ? { phone: { store: createPhoneStore({ file: null }), interfaces: () => ({}), allowAddress: () => true, portFor: () => 0 } } : {}) })
+  // Presets: the owner's own "Night shift", which infra uses; Got6 is on Standard. Written first, so nothing is migrated.
+  const picks = builtInPicks(["claude"])
+  const night = { lead: picks.thrifty.lead, builder: picks.deep.builder, reviewer: picks.standard.reviewer, quiet: picks.thrifty.quiet }
+  await writeFile(path.join(dir, "presets.json"), JSON.stringify({ active: "standard", saved: [{ id: "night-shift", name: "Night shift", what: "Long builds while you sleep.", roles: night }], projects: { w2: "night-shift" } }), "utf8")
+  const presets = await openPresetStore(dir, { spaces: () => [], lead: () => NO_PICK })
+  const app = buildApp({ presets, ownerProfile, ...(desk ? { schedule: { initial: demoSchedule(Date.now()), save: () => undefined } } : {}), ...(spendCap ? { spendCap } : {}), artifactStore, providers, ...(extra ? { accounts: extra.accounts, activity: extra.activity } : desk ? { activity: demoLeadActivity(Date.now(), desk.proofCardId) } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), ...(PROOF_ROOT === undefined ? {} : { prStatusGh: demoGh }), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun || process.argv.includes("--no-asks"), withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}), ...(phoneDemo ? { phone: { store: createPhoneStore({ file: null }), interfaces: () => ({}), allowAddress: () => true, portFor: () => 0 } } : {}) })
   const address = await app.listen({ host: HOST, port: 0 })
   console.log(`Got6 demo is running at ${address}/?key=${sessionKey}`)
   console.log(`Data directory (deleted on exit): ${dir}`)

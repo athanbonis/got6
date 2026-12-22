@@ -7,7 +7,7 @@ import type { LeadDeskView } from "../../shared/leadDesk.js"
 import type { UpdateView } from "../../shared/update.js"
 import type { SpacePlan } from "../../shared/leadPlan.js"
 import { followUpLine, type FollowUp } from "../../shared/followUp.js"
-import type { AccountUsage, Agent, AgentHandover, AgentQueued, AgentSteps, PendingFollowUp, QueuedPreview, Reaction } from "../../shared/types.js"
+import type { AccountUsage, Agent, AgentHandover, AgentQueued, AgentSteps, PendingFollowUp, QueuedPreview, Reaction, SpacePr } from "../../shared/types.js"
 import type { AgentFolders } from "../engine/agentFolders.js"
 import type { AgentPrs } from "../prs/agentPrs.js"
 import type { AgentSettings } from "../engine/agentSettings.js"
@@ -15,6 +15,7 @@ import { buildState, hibernatedTotal } from "./appState.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
+import { finishedJobs } from "../messages/finishedJobs.js"
 import { MAX_PAGE_SIZE, messagePage, PAGE_SIZE, readCutoff } from "../messages/messageWindow.js"
 import type { PermissionRequests } from "../permissions/permissions.js"
 import type { Profile } from "../settings/profile.js"
@@ -29,6 +30,7 @@ import type { SubagentTracker } from "../engine/subagents.js"
 import type { UsageTracker } from "../usage/usage.js"
 import { agentRepos } from "../worktrees/extraWorktrees.js"
 import type { WorktreeRecords } from "../worktrees/worktreeRecords.js"
+import { withLeadQueued } from "../lead/leadQueue.js"
 
 const PROFILE_BODY_LIMIT = 4096
 const READ_STATE_BODY_LIMIT = 64 * 1024
@@ -69,6 +71,8 @@ export interface StateRouteDeps {
   leadDesk?: { view: () => LeadDeskView; deskId: () => string | null; queuedFor?: (paneId: string) => { text: string; at: string; sessionId: string | null } | null; queuedAll?: (paneId: string) => { text: string; at: string; sessionId: string | null }[] }
   // The lead's plans today, by space id.
   plans?: () => Record<string, SpacePlan>
+  // A space's PRs as last looked up.
+  prsOf?: (space: { id: string; label: string }) => SpacePr[]
   // The scheduler's follow-ups.
   followUps?: () => readonly FollowUp[]
   // The heavy command a pane waits to run, if any.
@@ -98,11 +102,6 @@ export function withLeadDesk<S extends { id: string }, A extends { workspaceId: 
 export function folderAgentRepos(record: FolderAgentRecord | null): Pick<Agent, "extraWorktrees"> {
   if (record === null || record.worktrees.length === 0) return {}
   return { extraWorktrees: record.worktrees.map((made) => ({ repo: made.repo, folder: made.folder, branch: made.branch, reused: false })) }
-}
-
-// The lead's message waiting for the agent, shown in its chat until sent; only for the same session.
-export function withLeadQueued<A extends { paneId: string; sessionId: string | null }>(agent: A, queued: { text: string; at: string; sessionId: string | null } | null): A & { leadQueued?: { text: string; at: string } } {
-  return queued === null || queued.sessionId !== agent.sessionId ? agent : { ...agent, leadQueued: { text: queued.text, at: queued.at } }
 }
 
 const PREVIEW = 120
@@ -175,7 +174,13 @@ export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps):
     const desk = lead ? withLeadDesk(spaces, withRepos, lead, deps.leadDesk?.deskId() ?? null) : { spaces, agents: withRepos }
     const plans = deps.plans?.() ?? {}
     const waiting = pendingFollowUps(deps.followUps?.() ?? [])
-    desk.spaces = desk.spaces.map((space) => withPlanAndFollowUps(space, plans[space.id], waiting.get(space.id)))
+    const finished = finishedJobs(store.all(), store.notes(), desk.agents, Date.now())
+    const staffed = new Set(desk.agents.filter((agent) => !agent.gone).map((agent) => agent.workspaceId))
+    desk.spaces = desk.spaces.map((space) => {
+      const jobs = space.leadDesk === true ? undefined : finished.get(space.id)
+      const prs = space.leadDesk === true || staffed.has(space.id) ? [] : (deps.prsOf?.(space) ?? [])
+      return { ...withPlanAndFollowUps(space, plans[space.id], waiting.get(space.id)), ...(prs.length === 0 ? {} : { prs }), ...(jobs === undefined ? {} : { finished: jobs }) }
+    })
     const handoverOf = deps.handoverOf
     const withHandovers = handoverOf ? desk.agents.map((agent) => withHandover(agent, handoverOf(agent.paneId))) : desk.agents
     const queuedFor = deps.leadDesk?.queuedFor

@@ -91,6 +91,17 @@ browser("inline links in a sentence pass; a mockup board is checked per frame", 
   expect(codes(bad)).toEqual(expect.arrayContaining(["h-overflow", "contrast"]))
 }, 90_000)
 
+browser("a mockup page with a wrapping contents line, data: images and a tap-to-enlarge script passes", async () => {
+  const tempRoot = await tempDir("vbrowser-")
+  const checker = createPageChecker({ tempRoot })
+  const out = await checker.check(fixture("mockup.html"))
+  expect(out.state).toBe("checked")
+  // The contents links are small (a warning), and a link wrapped onto two lines on a phone does not overlap its neighbours.
+  expect(codes(out)).toEqual([])
+  expect(JSON.stringify(out)).toContain("tap-target")
+  expect(codes(await checker.check(fixture("bad.html")))).not.toEqual([])
+}, 90_000)
+
 browser("the shared kit is served to a page that links /kit/kit.css", async () => {
   const tempRoot = await tempDir("vbrowser-")
   const views = await collectFacts({ bin: chromium ?? "", file: fixture("kit.html"), tempRoot })

@@ -49,6 +49,8 @@ import { StatusDot } from "./StatusDot.js"
 import { InterimNote } from "./TeamList.js"
 import { ContextPeek, useContextLimit } from "./UsageMeters.js"
 import { ArtifactChip } from "./ArtifactChip.js"
+import { ClaudeArtifactChip } from "./ClaudeArtifactChip.js"
+import type { ArtifactLink } from "../../src/shared/artifactLinks.js"
 import { MessageGallery } from "./MessageGallery.js"
 import { useOnHost } from "./onHost.js"
 import type { PendingStatus } from "./pendingSend.js"
@@ -179,14 +181,15 @@ function LinkButtons({ id, text, preview }: { id: string; text: string; preview:
 
 // A chip under the bubble for each local page it links; the path in the text stays a path link.
 // updated: files the reply's turn changed that an earlier message showed, shown again and marked.
-function PreviewChips({ id, text, updated }: { id: string; text: string; updated: UpdatedChips }) {
+// claudeArtifacts: claude.ai artifacts the turn created or updated, as link cards.
+function PreviewChips({ id, text, updated, claudeArtifacts = [] }: { id: string; text: string; updated: UpdatedChips; claudeArtifacts?: readonly ArtifactLink[] }) {
   // A page alone on its line already shows as its chip in the text.
   const inText = pageLinePaths(blocksFor(id, text, false))
   const links = htmlLinksFor(id, text).filter((link) => !inText.has(link.path))
   const notes = mdPathsFor(id, text)
   const onHost = useOnHost()
   const artifacts = onHost ? [] : artifactPathsFor(id, text)
-  if (links.length === 0 && notes.length === 0 && artifacts.length === 0 && updated.notes.length === 0 && updated.pages.length === 0) return null
+  if (links.length === 0 && notes.length === 0 && artifacts.length === 0 && updated.notes.length === 0 && updated.pages.length === 0 && claudeArtifacts.length === 0) return null
   return (
     <div className="preview-chips">
       {links.map((link) => (
@@ -203,6 +206,9 @@ function PreviewChips({ id, text, updated }: { id: string; text: string; updated
       ))}
       {updated.notes.map((path) => (
         <MdPreviewChip key={`updated:${path}`} path={path} updated />
+      ))}
+      {claudeArtifacts.map((link) => (
+        <ClaudeArtifactChip key={link.url} link={link} />
       ))}
     </div>
   )
@@ -646,7 +652,7 @@ function MessageRow(props: MessageItemProps) {
             </div>
           )}
           {mine && <LeadReactionChips reactions={props.leadReactions} leadName={leadNameNow ?? "Lead"} />}
-          <PreviewChips id={message.id} text={textOf(message)} updated={updatedChipsOf(message)} />
+          <PreviewChips id={message.id} text={textOf(message)} updated={updatedChipsOf(message)} claudeArtifacts={message.kind === "reply" ? (message.artifacts ?? []) : []} />
           <LocalImages {...localImagesFor(message.id, textOf(message), mine)} />
         </div>
       </li>

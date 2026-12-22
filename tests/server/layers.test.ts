@@ -28,6 +28,7 @@ const LAYERS: Record<string, number> = {
   service: 4,
   install: 5,
   phone: 4,
+  presets: 4, // presets.json and its routes, on engine/ (adapters' built-in picks, the place switch)
   handover: 5,
   connectors: 5, // app-owned connectors (connectors/jira); MCP tools built on engine/ and permissions/
   spaces: 6,

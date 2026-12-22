@@ -1,6 +1,16 @@
 /* Desktop only (WIDE_QUERY in railState.ts): the projects rail beside the Lead page, a full-height column flush to the right edge, with no box and no line: one surface with the chat. */
 .channel.lead-home.with-rail {
+  --rail-w: 300px;
   grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.channel.lead-home.with-rail:has(> .lead-rail.folded) {
+  --rail-w: 52px;
+}
+
+/* The width the hidden rail gave up: the Decision card keeps the width it has beside the rail (.ls-cards in leadShell.css). */
+.channel.lead-home.with-rail:has(> .lead-rail[hidden]) {
+  --rail-gone: var(--rail-w);
 }
 
 .lead-rail {
@@ -8,7 +18,7 @@
   flex-direction: column;
   gap: 2px;
   box-sizing: border-box;
-  width: 300px;
+  width: var(--rail-w);
   min-height: 0;
   margin: 0;
   padding: 16px 12px;
@@ -17,11 +27,15 @@
   background: none;
 }
 
+/* The shell view is open: the rail is gone, from Tab and screen readers too, but stays mounted. */
+.lead-rail[hidden] {
+  display: none;
+}
+
 /* Folded: a slim edge strip, full height, with the same toggle on top, then emoji or tiles with a status dot; the name and state are the tooltip. */
 .lead-rail.folded {
   align-items: center;
   gap: 4px;
-  width: 52px;
   padding: 16px 6px;
 }
 

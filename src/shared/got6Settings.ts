@@ -35,6 +35,7 @@ export type SettingId =
   | "haptics"
   | "leadMode"
   | "claudeInChrome"
+  | "agentArtifacts"
   | "prSlopCheck"
   | "theme"
   | "updateChannel"
@@ -106,6 +107,8 @@ export const SETTING_DEFAULTS: Readonly<Record<SettingId, SettingValue>> = {
   // Straight shooter (owner, 14 Dec). Only a never-picked mode follows this; a saved pick, "default" too, stays.
   leadMode: "straight",
   claudeInChrome: false,
+  // Claude agents can create and update claude.ai artifacts (private until shared) on a claude.ai login. On by default.
+  agentArtifacts: true,
   prSlopCheck: false,
   theme: "system",
   updateChannel: "stable",

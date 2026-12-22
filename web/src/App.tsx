@@ -9,8 +9,7 @@ import type { SpaceGroup } from "../../src/shared/spaceGroups.js"
 import { agentRenameOutcome, sameSession, shownAgentName } from "./agentRename.js"
 import { setDelegate, setMine, startFresh, startHandover } from "./agentApi.js"
 import { handoverErrorText, handoverStartedText } from "./handover.js"
-import { PlaceHeadChip } from "./TeamList.js"
-import { delegateErrorText, detailsTagText, freshErrorText, kindLabel, mineErrorText, modelsFor, settingsAgentFor, switchOffer, type SwitchPreset } from "./agentControls.js"
+import { delegateErrorText, detailsTagText, freshErrorText, kindLabel, mineErrorText, modelsFor, settingsAgentFor, type SwitchPreset } from "./agentControls.js"
 import { AgentSettingsPanel } from "./AgentSettingsPanel.js"
 import { healthBadge, healthOfBranch } from "../../src/shared/prCard.js"
 import { branchPrView } from "./branchPr.js"
@@ -77,7 +76,6 @@ import { sidebarOrder } from "./spaceGroups.js"
 import { AskLeadContext, LEAD_ASK_EVENT, leadAskFor, NEW_PROJECT_ASK, renameProjectAsk } from "./askLead.js"
 import { useSpaceGroups } from "./useSpaceGroups.js"
 import { renameOutcome } from "./spaceManage.js"
-import { ProgressRing } from "./ProgressRing.js"
 import { TopBar } from "./TopBar.js"
 import { useAppNavigation } from "./useAppNavigation.js"
 import { useAppNotifications } from "./useAppNotifications.js"
@@ -94,6 +92,7 @@ import { useServerState } from "./useServerState.js"
 import { useTabBadge } from "./useTabBadge.js"
 import { leadDotShown } from "./tabBadge.js"
 import { useVisible } from "./useVisible.js"
+import { PresetChip } from "./PresetSheet.js"
 
 // Shown until the first state arrives; the server sends the real name.
 const NAME_BEFORE_LOAD = "You"
@@ -166,7 +165,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   // Open only while there is something to show.
   const panelsOpen = panelsOpenState && panelsShown(panels.view)
   const [railSlot, setRailSlot] = useState<HTMLDivElement | null>(null)
-  // One place for the progress ring and the Lead's Auto, in every page and state.
+  // The fixed place of the preset chip.
   const [liveSlot, setLiveSlot] = useState<HTMLSpanElement | null>(null)
   const dialogOpen = useRef(false)
   const openSpaceId = useRef<string | null>(null)
@@ -499,8 +498,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     openSpace
       ? {
           openPage: (next) => navigateTo({ view: "space", id: openSpace.id, page: next }),
-          // Progress goes back to where it was opened from; with no history, to Lead.
-          onBack: () => (route.view === "space" && route.page === "progress" ? phoneHistory().back({ view: "lead" }) : navigateTo(levelAbove(route) ?? { view: "spaces" })),
+          onBack: () => navigateTo(levelAbove(route) ?? { view: "spaces" }),
           agents: (onPicked) => (
             <SpaceAgents
               {...agentsProps}
@@ -839,10 +837,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     />
   )
 
-  const openProgress = (spaceId: string): void => {
-    navigateTo({ view: "space", id: spaceId, page: "progress" })
-  }
-
   return (
     <AppProviders openContextMenu={setContextMenu} markUnread={(spaceId, beforeMessageId) => void markUnread(spaceId, beforeMessageId)} myAvatar={myAvatar} presence={state?.presence ?? null}>
       <AskLeadContext.Provider value={sendAsk}>
@@ -867,14 +861,13 @@ export function App({ kept }: { kept?: KeptText } = {}) {
             </>
           }
         />
-        <ProgressRing spaces={spaces} agents={agents} messages={messages} deskId={desk?.id ?? null} slot={liveSlot} onOpen={openProgress} onOpenSpaces={() => navigateTo({ view: "spaces" })} />
+        {leadOpen && <PresetChip slot={liveSlot} modelsFor={modelsOf} effortsFor={effortsOf} spaces={spaces} />}
         <div className={`shell${details || whatItDid ? " with-details" : ""}${panelsOpen ? " with-drawer" : ""}`}>
           {leadOpen ? (
             <LeadHome
               onOpenSettings={() => openSettings("profile")}
               view={leadDeskView}
               lead={lead}
-              leadChip={lead === undefined ? null : <PlaceHeadChip agent={lead} kind={kindLabel(kinds, lead.agentType)} onModel={switchOffer(lead, engineUp, modelChoices, effortChoices).offered ? () => agentSwitches.onSwitchModel(lead) : null} />}
               deskId={desk?.id ?? null}
               sections={sections}
               counts={homeCounts(sections, cards, leadDeskView, lead)}
@@ -896,7 +889,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onRingsShown={ringsShown}
               sidebar={sidebar}
               railTools={{ spaces: spaceGroups.spaces, groups: spaceGroups.groups, groupActions: leadGroupActions, unread, engineUp, onNewSpace: () => sendAsk(NEW_PROJECT_ASK), onRenameSpace: renameViaLead, onCloseSpace: closeSpaceFor, onNewAgentIn: newAgentIn }}
-              liveSlot={liveSlot}
               loaded={state !== null}
               engineUp={engineUp}
               now={Date.now()}
@@ -909,6 +901,8 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onOpenSpaces={() => navigateTo({ view: "spaces" })}
               onOpenConversation={openConversation}
               onChanged={() => void refresh()}
+              snapshot={state}
+              onRefresh={refresh}
             />
           ) : route.view === "settings" ? (
             <SettingsPage target={settingsTarget} profile={{ name: myName, avatar: myAvatar, onSaveName, onChangeAvatar: () => setManage({ kind: "myAvatar" }), notifications: notifications.on, notificationsNote: notifications.note, onToggleNotifications: notifications.toggle, onOpenExtensions: () => setManage({ kind: "extensions" }) }} onOpenSpaces={() => navigateTo({ view: "spaces" })} onUpdateChecked={() => void refresh()} onBack={() => navigateTo({ view: "lead" })} kindFacts={state?.kindFacts ?? NO_KIND_FACTS} usage={state?.accounts ?? NO_ACCOUNTS} version={state?.update?.version ?? null} onLeadPicker={lead === undefined ? null : () => agentSwitches.onSwitchModel(lead)} />
@@ -1002,7 +996,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
         {helpOpen && <ShortcutHelp onClose={closeHelp} />}
         <ManageDialogs
           manage={manage}
-          onFixPlace={(place) => (place.state === "signed-out" ? setManage({ kind: "setup" }) : (setManage(null), openSettings("agents")))}
+          onFixPlace={(place) => (place.state === "signed-out" || place.state === "not-installed" ? setManage({ kind: "setup" }) : (setManage(null), openSettings("agents")))}
           spaces={spaces}
           agents={agents}
           messages={messages}

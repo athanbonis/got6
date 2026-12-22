@@ -57,6 +57,11 @@ export function parseLeadQueue(value: unknown): QueuedTask[] {
   })
 }
 
+// The lead's message waiting for the agent, shown in its chat until sent; only for the same session.
+export function withLeadQueued<A extends { paneId: string; sessionId: string | null }>(agent: A, queued: { text: string; at: string; sessionId: string | null } | null): A & { leadQueued?: { text: string; at: string } } {
+  return queued === null || queued.sessionId !== agent.sessionId ? agent : { ...agent, leadQueued: { text: queued.text, at: queued.at } }
+}
+
 export function createLeadQueue(store?: LeadQueueStore): LeadQueue {
   const tasks = new Map<string, QueuedTask[]>()
   for (const task of store?.initial ?? []) tasks.set(task.paneId, [...(tasks.get(task.paneId) ?? []), task])

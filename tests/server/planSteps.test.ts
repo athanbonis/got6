@@ -17,10 +17,8 @@ test("an old plan still parses; the new fields are read and bad ones dropped", (
   expect(parsePlan(old)).toEqual({ updatedAt: AT, items: [{ text: "CI", state: "open", at: AT }] })
   const rich = parsePlan({
     updatedAt: AT,
-    ownerOrdered: true,
     items: [{ text: "CI", state: "skipped", at: AT, why: "  proof\nof green ", est: " ~6   min ", after: ["a", "", 3], branch: "b", gate: true, result: { label: "Merged", url: "https://x.y/1" }, ownerEdited: true }, { text: "z", state: "open", at: AT, est: "far too long for it", gate: "yes", result: { label: "" } }],
   })
-  expect(rich?.ownerOrdered).toBe(true)
   expect(rich?.items[0]).toEqual({ text: "CI", state: "skipped", at: AT, why: "proof of green", est: "~6 min", after: ["a"], branch: "b", gate: true, result: { label: "Merged", url: "https://x.y/1" }, ownerEdited: true })
   expect(rich?.items[1]).toEqual({ text: "z", state: "open", at: AT })
   expect(planExtras({ result: { label: "x", url: "javascript:alert(1)" } }).result).toEqual({ label: "x" })
@@ -79,43 +77,26 @@ test("set keeps the why and result of a step with the same text", () => {
   expect(items?.[1]?.after).toEqual(["pr"])
 })
 
-test("mark: skip, unskip and approve change one step; wrong moves are refused with a reason", () => {
+test("mark: skip and approve change one step; wrong moves are refused with a reason", () => {
   const plans = createLeadPlans(undefined, () => DAY)
   plans.set("w1", [{ text: "CI" }, { text: "merge", gate: true }, { text: "restart" }])
   const skip = plans.mark("w1", "CI", "skip")
   expect(skip.ok && skip.plan.items[0]).toMatchObject({ state: "skipped", ownerEdited: true })
   expect(plans.mark("w1", "CI", "skip")).toEqual({ ok: false, error: "not_open" })
-  expect(plans.mark("w1", "restart", "unskip")).toEqual({ ok: false, error: "not_skipped" })
   expect(plans.mark("w1", "restart", "approve")).toEqual({ ok: false, error: "not_gate" })
   expect(plans.mark("w1", "nope", "skip")).toEqual({ ok: false, error: "no_step" })
   expect(plans.mark("w9", "CI", "skip")).toEqual({ ok: false, error: "no_plan" })
-  const back = plans.mark("w1", "CI", "unskip")
-  expect(back.ok && back.plan.items[0]).toEqual(expect.not.objectContaining({ ownerEdited: true }))
-  expect(back.ok && back.plan.items[0]?.state).toBe("open")
   const approved = plans.mark("w1", "merge", "approve")
   expect(approved.ok && approved.plan.items[1]).toMatchObject({ state: "done", ownerEdited: true, result: { label: "You approved" } })
   expect(plans.mark("w1", "merge", "approve")).toEqual({ ok: false, error: "not_open" })
 })
 
-test("the lead's next set_plan keeps what the owner set (skipped, approved) and the owner's order, for steps with the same text", () => {
+test("the lead's next set_plan keeps what the owner set (skipped, approved) for steps with the same text, in the lead's order", () => {
   const plans = createLeadPlans(undefined, () => DAY)
   plans.set("w1", [{ text: "a" }, { text: "b", gate: true }, { text: "c" }])
   plans.mark("w1", "a", "skip")
   plans.mark("w1", "b", "approve")
-  expect(plans.reorder("w1", "c", "up")).toMatchObject({ ok: true })
-  expect(plans.reorder("w1", "a", "up")).toEqual({ ok: false, error: "at_end" })
-  expect(plans.get("w1")?.items.map((i) => i.text)).toEqual(["a", "c", "b"])
-  // The lead sets the same steps in its own order, says done: false for b and done: true for a, and adds one.
-  plans.set("w1", [{ text: "a", done: true }, { text: "b", gate: true, done: false }, { text: "c" }, { text: "d" }])
-  const plan = plans.get("w1")
-  expect(plan?.items.map((i) => [i.text, i.state])).toEqual([["a", "skipped"], ["c", "open"], ["b", "done"], ["d", "open"]])
-  expect(plan?.ownerOrdered).toBe(true)
-  // A step the owner did not touch follows the lead; a plan the owner never ordered follows the lead's order.
-  plans.set("w2", [{ text: "x" }, { text: "y" }])
-  plans.set("w2", [{ text: "y" }, { text: "x", done: true }])
-  expect(plans.get("w2")?.items.map((i) => [i.text, i.state])).toEqual([["y", "open"], ["x", "done"]])
-  // An unskipped step is the lead's again.
-  plans.mark("w1", "a", "unskip")
-  plans.set("w1", [{ text: "a", done: true }])
-  expect(plans.get("w1")?.items[0]?.state).toBe("done")
+  // The lead reorders the steps, says done: false for b and done: true for a, and adds one.
+  plans.set("w1", [{ text: "c", done: true }, { text: "a", done: true }, { text: "b", gate: true, done: false }, { text: "d" }])
+  expect(plans.get("w1")?.items.map((i) => [i.text, i.state])).toEqual([["c", "done"], ["a", "skipped"], ["b", "done"], ["d", "open"]])
 })

@@ -85,6 +85,8 @@ export interface ProcessEngineDeps {
   leadOf?: (paneId: string) => boolean
   // The owner's Settings for a run's token use, read at each run start.
   tokenSettingsOf?: () => TokenSettings
+  // A run that asked for claude.ai artifacts reported whether it got them (kind's last word, for Settings).
+  artifactsSeen?: (kind: string, on: boolean) => void
   // Wait before asking a run for a fresh connector report (tests); CONNECTOR_CHECK_MS by default.
   connectorCheckMs?: number
   // Talk mode (beta) is on: the lead's runs also report their reply text while they write it, where the kind can
@@ -159,6 +161,8 @@ interface Run {
   oneCall: boolean
   // The "Don't ask again" rules it started with, as start arguments joined by line breaks.
   rules: string
+  // This run asked for claude.ai artifacts (headless.artifacts).
+  artifacts: boolean
 }
 
 // Said on a deny when Got6 has no way to ask the owner for this run.
@@ -221,6 +225,8 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
   const tooMany = tooManyRunning(maxRunning)
   const slots = new Map<string, Slot>()
   const runs = new Map<string, Run>()
+  // Agents already told their claude.ai artifacts did not load.
+  const artifactsMissingSaid = new Set<string>()
   let runsStarted = 0
   // Live mode changes asked for, across runs, so each answer is matched to its request.
   let modeChanges = 0
@@ -251,7 +257,16 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
         if (!run.trimmed) deps.commandList?.set(session.agentType, out.model, out.names)
         return
       case "reply":
-        events.push({ kind: "reply", paneId: run.paneId, replyId: out.replyId, text: out.text, sessionId: out.sessionId, ...(turnId === undefined ? {} : { activity: turnId }), ...(out.wrote === undefined ? {} : { wrote: out.wrote }) })
+        events.push({ kind: "reply", paneId: run.paneId, replyId: out.replyId, text: out.text, sessionId: out.sessionId, ...(turnId === undefined ? {} : { activity: turnId }), ...(out.wrote === undefined ? {} : { wrote: out.wrote }), ...(out.artifacts === undefined ? {} : { artifacts: out.artifacts }) })
+        return
+      case "artifactsServer":
+        if (!run.artifacts) return
+        deps.artifactsSeen?.(session.agentType, out.on)
+        // Said once per agent while Got6 runs: the reason is the same on every resume.
+        if (!out.on && run.headless.artifacts && !artifactsMissingSaid.has(run.paneId)) {
+          artifactsMissingSaid.add(run.paneId)
+          events.push({ kind: "note", paneId: run.paneId, workspaceId: session.workspaceId, agentName: session.name, text: run.headless.artifacts.missingNote })
+        }
         return
       case "note":
         events.push({ kind: "note", paneId: run.paneId, workspaceId: session.workspaceId, agentName: session.name, text: out.text })
@@ -515,6 +530,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     let providerSecrets: readonly string[] = []
     let runAccount: string | null = null
     let viaProvider = false
+    let artifactsOn = false
     try {
       const launch = headless.launch ? headless.launch() : { file: headless.command, prefix: [] }
       if (launch === null) throw new Error(notFoundNote(headless.command, headless.installHint?.(process.platform) ?? null))
@@ -535,8 +551,12 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
       // The login folder this run uses: the account's, else CLAUDE_CONFIG_DIR / the kind's default.
       const configDir = accountFolder ?? headless.defaultAccountFolder?.({ ...process.env, ...deps.env }, os.homedir())
       const readOnlyArgs = job?.readOnly === true && headless.readOnlyArgs ? headless.readOnlyArgs({ lead: isLead, cwd, configDir }) : []
-      const env = { ...headless.tokenEnv?.(tokenRun), ...(accountFolder === null ? {} : headless.accountEnv?.(accountFolder)), ...deps.env, ...folderEnv, ...tokenEnv, GOT6_PANE_ID: session.paneId }
-      const all = [...modeArgs, ...ruleArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...heldLeadArgs, ...draftArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...modelArgsFor(provider?.ok ? provider.provider : null), ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
+      // claude.ai artifacts: agent runs only (not the lead, not a read-only job), the Settings switch on, the kind's own
+      // login (never an API provider), and nothing in the environment that rules a claude.ai login out.
+      artifactsOn = headless.artifacts !== undefined && !isLead && job?.readOnly !== true && deps.tokenSettingsOf?.().agentArtifacts === true && !provider && headless.artifacts.offReason({ ...process.env, ...deps.env }) === null
+      const artifactArgs = artifactsOn ? (headless.artifacts?.args() ?? []) : []
+      const env = { ...headless.tokenEnv?.(tokenRun), ...(accountFolder === null ? {} : headless.accountEnv?.(accountFolder)), ...deps.env, ...(artifactsOn ? headless.artifacts?.env : {}), ...folderEnv, ...tokenEnv, GOT6_PANE_ID: session.paneId }
+      const all = [...modeArgs, ...artifactArgs, ...ruleArgs, ...readOnlyArgs, ...trustArgs, ...permissionArgs, ...dirArgs, ...hookArgs, ...compactArgs, ...queueArgs, ...folderArgs, ...leadArgs, ...heldLeadArgs, ...draftArgs, ...readArgs, ...mcpArgs, ...limitArgs, ...modelArgsFor(provider?.ok ? provider.provider : null), ...(headless.tokenArgs?.(tokenRun) ?? []), ...extra]
       const args = headless.args(resumeId, headless.mergeArgs ? headless.mergeArgs(all) : all)
       proc = deps.spawn(launch.file, [...launch.prefix, ...args], cwd, env, provider ? provider.env : undefined)
       providerSecrets = provider?.secret ? [provider.secret] : []
@@ -547,7 +567,7 @@ export function createProcessEngine(deps: ProcessEngineDeps): ProcessEngine {
     }
     // Got6 answers this run's permission requests when it has a prompt tool or asks in its own protocol through Got6.
     const askHost = channel !== null && (headless.permissions !== undefined || (headless.session !== undefined && channel.ask !== undefined))
-    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: [...providerSecrets, ...(deps.outputSecrets?.() ?? [])], settleTimer: null, accountFolder: runAccount, mode: mode ?? null, modeStale: false, modeWas: null, oneCall: false, rules: ruleArgs.join("\n") }
+    const run: Run = { id: ++runsStarted, paneId: session.paneId, fallback: session, proc, headless, channel, session: lineSession(headless, proc), state: newRunState(session.sessionId, askHost, { lead: isLead, product: headless.productName }), ending: false, settled: false, compactPoint: headless.compactionPoint?.({ lead: isLead, ...(deps.tokenSettingsOf ? { settings: deps.tokenSettingsOf() } : {}) }) ?? null, viaProvider, trimmed, connectorChecks: 0, connectorTimer: null, secrets: [...providerSecrets, ...(deps.outputSecrets?.() ?? [])], settleTimer: null, accountFolder: runAccount, mode: mode ?? null, modeStale: false, modeWas: null, oneCall: false, rules: ruleArgs.join("\n"), artifacts: artifactsOn }
     if (headless.session) {
       try {
         run.session = headless.session({ resumeId, cwd, name: session.name, mode: mode ?? null, readOnly: job?.readOnly === true, instructions: guidance.base, ...(sessionDirs.length > 0 ? { dirs: sessionDirs } : {}), ...(heldLead ? { lead: true, leadConnectors: deps.tokenSettingsOf?.().leadConnectors !== false } : {}) }, ioFor(run))

@@ -46,9 +46,10 @@
   height: 15px;
 }
 
-/* Jobs held for the lead and "isn't responding", over the box, only when there is something to say. */
+/* Jobs held for the lead, "isn't responding" and the research pill, over the box, only when there is something to say. */
 .lead-home .lead-down,
-.lead-home .held-jobs {
+.lead-home .held-jobs,
+.lead-home .rf-pill {
   width: calc(100% - 32px);
   max-width: var(--lead-col);
   margin: 0 auto 6px;

@@ -35,7 +35,7 @@ test("the lead shell: one design at every width, its header in the top bar's slo
   expect(frame).toContain("ls-shellbtn")
 })
 
-test("a long idle dims nothing: no idle timer, no dim class, no dim CSS", () => {
+test("a long idle dims nothing: the old idle view stays gone, no dim class, no dim CSS", () => {
   const home = read("LeadHomePane.tsx")
   expect(home).not.toMatch(/useShellIdle|shell-centred|idle\./)
   expect(home).toContain('<div className="lead-main">')

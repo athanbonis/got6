@@ -1,10 +1,11 @@
+import type { AccountChoiceView } from "../../src/shared/accounts.js"
 import { apiFetch } from "./apiFetch.js"
 import { isRecord } from "../../src/shared/guards.js"
 import type { PlacePick, SwitchDone } from "../../src/shared/place.js"
 
 // The model picker's calls: where agents can run, where one runs now, OpenRouter's live list, and the switch.
 
-export type PlaceState = "ready" | "signed-out" | "off" | "not-set-up"
+export type PlaceState = "ready" | "signed-out" | "off" | "not-set-up" | "not-installed"
 
 export interface PlaceView {
   key: string
@@ -21,9 +22,15 @@ export interface PlaceView {
 
 export interface AgentPlace {
   current: PlacePick
+  // The current model's name, for one the kind's list may not have; absent from an older server.
+  modelLabel?: string | null
   queued: PlacePick | null
+  // The account a queued switch moves to; absent from an older server.
+  queuedAccount?: string | null
   lead: boolean
   busy: boolean
+  // The account row (2 or more accounts on its kind's own login); absent from an older server.
+  accounts?: AccountChoiceView | null
 }
 
 export interface LiveModel {
@@ -70,12 +77,13 @@ export function switchResultFrom(status: number, body: unknown): PlaceSwitchResu
 }
 
 // expectName is the name the owner saw; the server refuses if the pane now holds another agent.
-export async function switchPlace(paneId: string, expectName: string, pick: PlacePick, afterTurn: boolean): Promise<PlaceSwitchResult> {
+// account: another account of the kind's own login (an id or "usual"); a fresh session with a handover note.
+export async function switchPlace(paneId: string, expectName: string, pick: PlacePick, afterTurn: boolean, account?: string): Promise<PlaceSwitchResult> {
   try {
     const response = await apiFetch(`/api/agents/${encodeURIComponent(paneId)}/place`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ expectName, ...pick, ...(afterTurn ? { when: "after-turn" } : {}) }),
+      body: JSON.stringify({ expectName, ...pick, ...(afterTurn ? { when: "after-turn" } : {}), ...(account === undefined ? {} : { account }) }),
     })
     let body: unknown = null
     try {

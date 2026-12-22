@@ -211,7 +211,7 @@ textarea {
   overflow: hidden;
 }
 
-/* Spaces button, progress ring, Auto, usage rings (wide windows), profile. Above the shell so its menus cover it. */
+/* Spaces button, preset chip, usage rings (wide windows), profile. Above the shell so its menus cover it. */
 .topbar {
   position: relative;
   z-index: 8;
@@ -3189,28 +3189,6 @@ button.step-head:focus-visible {
 .msg-notsent .link { font-size: inherit }
 /* "Copied" or why a copy failed; empty, it takes no room but stays a live region. */
 .copy-status:empty { margin: 0 }
-
-.role-models {
-  width: 100%;
-  gap: 6px;
-}
-
-.role-model-row {
-  display: grid;
-  grid-template-columns: 4.5rem minmax(0, 1fr) 6.75rem;
-  align-items: center;
-  gap: 6px;
-}
-
-.role-model-row .field {
-  min-width: 0;
-  width: 100%;
-}
-
-.role-model-row .field {
-  padding-inline: 8px;
-  text-overflow: ellipsis;
-}
 
 /* The mic's live words: not in the text yet, so grey and underlined; the final pass puts the words in. */
 .composer-ghost-layer .voice-live,

@@ -1,4 +1,4 @@
-import { levelsFrom, levelsOf, moveBetween } from "./historyLevels.js"
+import { levelsOf, moveBetween } from "./historyLevels.js"
 import { parseHash, type Route } from "./route.js"
 
 // What this app keeps on each history entry. It survives a reload with the entry.
@@ -111,7 +111,7 @@ export function createPhoneHistory(win: HistoryWindow): PhoneHistory {
   const apply = (route: Route, instead: boolean): void => {
     stampHere()
     const from = levelsNow() ?? [win.location.hash]
-    const target = levelsFrom(route, from)
+    const target = levelsOf(route)
     const move = moveBetween(from, target, instead)
     const finish = (): void => {
       const below = target.length - move.push.length

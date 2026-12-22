@@ -42,14 +42,14 @@ export interface PlanItem {
   result?: PlanResult
   // The owner changed this step's state (skip, approve): a new set_plan keeps it, for a step with the same text.
   ownerEdited?: boolean
+  // The lead knows this gate step waits on the owner (told, or it was open when the lead set it), so it is never told again.
+  gateTold?: boolean
   // When this step entered the plan; an agent's finish counts only after it.
   at: string
 }
 
 export interface SpacePlan {
   items: PlanItem[]
-  // The owner moved a step: a new set_plan keeps the order of the steps it already had.
-  ownerOrdered?: boolean
   updatedAt: string
 }
 
@@ -100,6 +100,7 @@ export function planExtras(raw: Record<string, unknown>): Partial<PlanItem> {
     ...(raw.gate === true ? { gate: true } : {}),
     ...(result === null ? {} : { result }),
     ...(raw.ownerEdited === true ? { ownerEdited: true } : {}),
+    ...(raw.gateTold === true ? { gateTold: true } : {}),
   }
 }
 
@@ -136,5 +137,5 @@ export function parsePlan(value: unknown): SpacePlan | null {
     const pr = raw.pr === undefined ? null : checkPlanPr(raw.pr)
     return [{ text, state, at: raw.at, ...(pr ? { pr } : {}), ...(typeof raw.agent === "string" && raw.agent !== "" ? { agent: raw.agent } : {}), ...planExtras(raw) }]
   })
-  return { items: items.slice(0, MAX_PLAN_ITEMS), updatedAt: value.updatedAt, ...(value.ownerOrdered === true ? { ownerOrdered: true } : {}) }
+  return { items: items.slice(0, MAX_PLAN_ITEMS), updatedAt: value.updatedAt }
 }

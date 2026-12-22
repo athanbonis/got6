@@ -50,10 +50,15 @@ export function priceText(inM: number | null, outM: number | null): string | nul
 export const LIVE_SHOWN = 8
 
 // The rows for a place: the kind's own list, the provider's live list (searched, the first few unless all are shown), or
-// the entry's one model. The model on now and the picked one always show.
-export function modelRows(place: PlaceView, kindModels: readonly ModelOption[], live: readonly LiveModel[] | null, search: string, showAll: boolean, keep: readonly (string | null)[]): ModelRow[] {
+// the entry's one model. The model on now and the picked one always show: one the kind's list lacks (an older model it is
+// pinned to) is added at the end, named by known (id to name) or else by its id.
+export function modelRows(place: PlaceView, kindModels: readonly ModelOption[], live: readonly LiveModel[] | null, search: string, showAll: boolean, keep: readonly (string | null)[], known: ReadonlyMap<string, string> = new Map()): ModelRow[] {
   if (place.models === "fixed") return (place.fixedModels ?? []).map((id) => ({ id, label: id, note: null, disabled: false }))
-  if (place.models === "kind" || live === null) return kindModels.map((option) => ({ id: option.id, label: option.label, note: null, disabled: false }))
+  if (place.models === "kind" || live === null) {
+    const rows = kindModels.map((option) => ({ id: option.id, label: option.label, note: null, disabled: false }))
+    const extra = [...new Set(keep)].filter((id): id is string => id !== null && !kindModels.some((option) => option.id === id))
+    return [...rows, ...extra.map((id) => ({ id, label: known.get(id) ?? id, note: null, disabled: false }))]
+  }
   const words = search.trim().toLowerCase().split(/\s+/).filter((word) => word !== "")
   const found = live.filter((model) => words.every((word) => model.id.toLowerCase().includes(word) || model.name.toLowerCase().includes(word)))
   const shown = showAll || words.length > 0 ? found : [...found.slice(0, LIVE_SHOWN), ...found.slice(LIVE_SHOWN).filter((model) => keep.includes(model.id))]
@@ -63,11 +68,15 @@ export function modelRows(place: PlaceView, kindModels: readonly ModelOption[], 
 export function blockedText(place: PlaceView): { text: string; fix: string } | null {
   if (place.state === "ready") return null
   if (place.state === "signed-out") return { text: `${place.label} isn't signed in. Sign in once and it shows here as ready.`, fix: "Sign in" }
+  if (place.state === "not-installed") return { text: `${place.label} isn't installed on this computer. Setup shows how to install it.`, fix: "Open Setup" }
   if (place.state === "off") return { text: `${place.label} is off. Turn it on and add its key once, in Settings.`, fix: "Set up" }
   return { text: `${place.label} isn't set up yet. It needs its key or address once, in Settings.`, fix: "Set up" }
 }
 
-export const placeBadge = (place: PlaceView): string | null => (place.state === "ready" ? null : place.state === "signed-out" ? "Not signed in" : "Not set up")
+export function placeBadge(place: PlaceView): string | null {
+  if (place.state === "ready") return null
+  return place.state === "signed-out" ? "Not signed in" : place.state === "not-installed" ? "Not installed" : "Not set up"
+}
 
 export function checkedText(now: number, at: number): string {
   const minutes = Math.max(0, Math.round((now - at) / 60_000))

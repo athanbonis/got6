@@ -113,6 +113,8 @@ export interface StatusInput {
   memory?: StatusMemory
   // Show everything again (and remember it).
   full?: boolean
+  // A space's plan steps that wait on the owner's OK, by text; not shown without it.
+  planGates?: (spaceId: string) => readonly string[]
   // The lead's scheduled jobs; not shown without it. Finished ones are left out.
   jobs?: readonly Pick<Job, "name" | "schedule" | "paused" | "nextRun">[]
   // The snapshot in a restarted lead's first message (ISO): marked with the time, and it is the next call's baseline.
@@ -138,6 +140,8 @@ export interface AgentInfo {
   limit?: { at: string | null } | null
   // " · connectors: Slack, Gmail" from the agent's own latest report (leadConnectors.ts); absent or "" shows nothing.
   connectors?: string
+  // " · claude.ai artifacts (private until shared): Title https://claude.ai/artifact/x (created)" from its replies; absent or "" shows nothing.
+  artifacts?: string
 }
 
 function spaceInfoText(info: SpaceInfo | undefined): string {
@@ -149,7 +153,7 @@ function spaceInfoText(info: SpaceInfo | undefined): string {
 
 function agentInfoText(info: AgentInfo | undefined): string {
   if (info === undefined) return ""
-  return `${info.pr === null ? "" : ` · PR ${info.pr}`}${info.context === null ? "" : ` · context ${Math.round(info.context)}%`}${limitText(info.limit)}${info.connectors ?? ""}`
+  return `${info.pr === null ? "" : ` · PR ${info.pr}`}${info.context === null ? "" : ` · context ${Math.round(info.context)}%`}${limitText(info.limit)}${info.connectors ?? ""}${info.artifacts ?? ""}`
 }
 
 function limitText(limit: AgentInfo["limit"]): string {
@@ -216,6 +220,7 @@ export function statusText(input: StatusInput): string {
       if (digest?.unchanged(`agent:${agent.paneId}`, line) === true && need === null) quiet.push(`${agent.name} [${agent.paneId}]`)
       else lines.push(line)
     }
+    for (const step of input.planGates?.(space.id) ?? []) needs.push(`plan step "${step}" in ${space.label}: waits for the owner's OK`)
     if (quiet.length > 0) lines.push(`- unchanged: ${quiet.join(", ")}`)
   }
   if (spaces.length === 0) lines.push("No spaces yet.")
@@ -408,6 +413,8 @@ export interface LeadToolDeps {
   scheduledJobs?: (action: unknown, id: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
   // set_plan: replaces the space's plan (an empty list clears it); without it the tool is not offered.
   setPlan?: (space: string, items: PlanInput[]) => void
+  // A space's plan steps that wait on the owner's OK now, by text, for status.
+  planGates?: (snapshot: EngineSnapshot, spaceId: string) => readonly string[]
   // make_theme: saves a draft theme for the owner to preview and apply; without it the tool is not offered.
   makeTheme?: (input: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
   // note_style: adds one line to the owner's style notes; without it the tool is not offered.
@@ -441,7 +448,7 @@ const refuse = (text: string): ToolOut => ({ text, isError: true })
 export async function leadStatusText(deps: LeadToolDeps, memory: StatusMemory, snapshot: EngineSnapshot, options: { full?: boolean; restartAt?: string; now?: number }): Promise<string> {
   await deps.prepareStatus?.(snapshot).catch(() => undefined)
   const freeable = await deps.freeable?.(snapshot).catch(() => undefined)
-  return statusText({ memory, ...options, snapshot, messages: deps.messages(), acknowledged: deps.acknowledged(), waiting: deps.waiting(), deskWorkspaceId: deps.deskWorkspaceId(), cards: deps.decisions(), mine: deps.mine, leadMessages: deps.leadMessages, queued: deps.queued?.(), started: deps.started?.(), agentCap: deps.agentCap?.(), ...(freeable === undefined ? {} : { freeable }), spaceInfo: deps.spaceInfo, agentInfo: deps.agentInfo, connectors: deps.connectors, accounts: deps.accounts, jobs: deps.jobs?.() })
+  return statusText({ memory, ...options, snapshot, messages: deps.messages(), acknowledged: deps.acknowledged(), waiting: deps.waiting(), deskWorkspaceId: deps.deskWorkspaceId(), cards: deps.decisions(), mine: deps.mine, leadMessages: deps.leadMessages, queued: deps.queued?.(), started: deps.started?.(), agentCap: deps.agentCap?.(), ...(freeable === undefined ? {} : { freeable }), spaceInfo: deps.spaceInfo, agentInfo: deps.agentInfo, connectors: deps.connectors, accounts: deps.accounts, jobs: deps.jobs?.(), planGates: (spaceId) => deps.planGates?.(snapshot, spaceId) ?? [] })
 }
 
 export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
@@ -879,6 +886,8 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
           model: { type: "string", description: "Optional model for this task, like haiku or sonnet for small work; else the kind's default. Pick it here: switching later loses the prompt cache." },
           effort: { type: "string", description: "Optional effort level, like low or high; else the kind's default." },
           role: { type: "string", description: "Optional role: builder (the default), reviewer, quiet or lead. When you name no model or effort, the space's choice for that role applies; one you name wins." },
+          new_feature: { type: "boolean", description: "Research first: true when the task adds a new feature, false (the default) for fixes, tweaks and chores. Depending on the preset Got6 then runs a capped research step first, or asks the owner with one tap; the result says which. Then don't start the builder yourself: Got6 starts it from the notes." },
+          topic: { type: "string", description: "Optional, with new_feature: 2 to 4 words for the research notes, like \"saved carts\"." },
         },
         required: ["space"],
       },
@@ -1186,13 +1195,13 @@ function restartTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapsho
   ]
 }
 
-// set_plan: the ordered steps of a space, shown on its Progress tab. Free; only the plan changes.
+// set_plan: the ordered steps of a space, shown in its progress panel on Lead. Free; only the plan changes.
 function planTools(deps: LeadToolDeps, guarded: (run: (args: unknown, snapshot: EngineSnapshot) => Promise<ToolOut>) => (args: unknown) => Promise<ToolOut>): McpTool[] {
   if (!deps.setPlan) return []
   return [
     {
       name: LEAD_SET_PLAN_TOOL,
-      description: `Sets your plan for a space: the ordered steps, shown as a chain on its Progress tab. Each call replaces the whole plan; an empty items list clears it. A plan lasts until the end of the day. Steps tick by themselves: one with pr is done when that PR merges; one with agent is done when that agent's job finishes with a done digest, failed with a failed digest. Set done: true on a step already finished. Optional per step: why (one line, up to ${MAX_PLAN_WHY} characters, shown when the owner opens the step), est (minutes), after (exact texts of earlier steps it waits on), branch, gate: true (needs the owner's OK; never ticks by itself). The owner can skip, approve and reorder steps; your next set_plan keeps that for steps with the same text. At most ${MAX_PLAN_ITEMS} steps, each a few words (${MAX_PLAN_TEXT} characters), like "#179 bars", "CI", "merge", "restart", "release".`,
+      description: `Sets your plan for a space: the ordered steps, shown in its progress panel on Lead. Each call replaces the whole plan; an empty items list clears it. A plan lasts until the end of the day. Steps tick by themselves: one with pr is done when that PR merges; one with agent is done when that agent's job finishes with a done digest, failed with a failed digest. Set done: true on a step already finished. Optional per step: why (one line, up to ${MAX_PLAN_WHY} characters, shown when the owner opens the step), est (minutes), after (exact texts of earlier steps it waits on), branch, gate: true (needs the owner's OK; never ticks by itself). The owner can approve or skip a step; your next set_plan keeps that for steps with the same text. At most ${MAX_PLAN_ITEMS} steps, each a few words (${MAX_PLAN_TEXT} characters), like "#179 bars", "CI", "merge", "restart", "release".`,
       inputSchema: {
         type: "object",
         properties: {
@@ -1308,7 +1317,7 @@ export function leadIntroText(name: string, memory: string, mode?: string, style
     ].join("\n"),
     `Before you say whether something shipped, how Got6 or a project works, or what was decided, call ${LEAD_SEARCH_RECORD_TOOL}. Your notebook and memory are summaries, not the record; a decision or a repo line wins over them. If you could not check, say "not checked" in one clause.`,
     `Keep tokens low: ${LEAD_STATUS_TOOL} and ${LEAD_READ_REPLY_TOOL} first; ${LEAD_READ_CONVERSATION_TOOL} only when a reply isn't enough.`,
-    `Just do, and it is logged: ${LEAD_SEND_TASK_TOOL}, ${LEAD_ASK_REVIEW_TOOL}, ${LEAD_CANCEL_QUEUED_TOOL}, ${LEAD_START_AGENT_TOOL} (at most the cap in Settings of yours at once; status shows it), ${LEAD_END_AGENT_TOOL}, ${LEAD_CREATE_SPACE_TOOL}, ${LEAD_RENAME_TOOL}, ${LEAD_SET_SPACE_ABOUT_TOOL}, ${LEAD_GROUP_TOOL}, ${LEAD_AGENT_SETTING_TOOL}, ${LEAD_ACKNOWLEDGE_TOOL}, ${LEAD_ATTACH_REPO_TOOL} (GitHub org/repo, or new: true for a new empty local repo), ${LEAD_DETACH_REPO_TOOL} and ${LEAD_SPACE_LINK_TOOL} (one link) and ${LEAD_SCHEDULE_TOOL} (a timed message to yourself; at most 5 active) and ${LEAD_FOLLOW_UP_TOOL} (a message once an agent or GitHub run finishes, a PR is merged, goes green or red, conflicts, gets comments or a review, or a timer ends; at most 10 waiting) and ${LEAD_SCHEDULED_JOBS_TOOL} (list, pause, resume or delete your own) and ${LEAD_SET_PLAN_TOOL} (your ordered plan for a space, shown on its Progress tab) and ${LEAD_MAKE_THEME_TOOL} (a colour theme as a draft; the owner applies it) and ${LEAD_RESTART_TOOL} (only when the owner asks). Space and agent changes are limited per hour. Read: ${LEAD_STATUS_TOOL}, ${LEAD_READ_REPLY_TOOL}, ${LEAD_READ_CONVERSATION_TOOL}.`,
+    `Just do, and it is logged: ${LEAD_SEND_TASK_TOOL}, ${LEAD_ASK_REVIEW_TOOL}, ${LEAD_CANCEL_QUEUED_TOOL}, ${LEAD_START_AGENT_TOOL} (at most the cap in Settings of yours at once; status shows it), ${LEAD_END_AGENT_TOOL}, ${LEAD_CREATE_SPACE_TOOL}, ${LEAD_RENAME_TOOL}, ${LEAD_SET_SPACE_ABOUT_TOOL}, ${LEAD_GROUP_TOOL}, ${LEAD_AGENT_SETTING_TOOL}, ${LEAD_ACKNOWLEDGE_TOOL}, ${LEAD_ATTACH_REPO_TOOL} (GitHub org/repo, or new: true for a new empty local repo), ${LEAD_DETACH_REPO_TOOL} and ${LEAD_SPACE_LINK_TOOL} (one link) and ${LEAD_SCHEDULE_TOOL} (a timed message to yourself; at most 5 active) and ${LEAD_FOLLOW_UP_TOOL} (a message once an agent or GitHub run finishes, a PR is merged, goes green or red, conflicts, gets comments or a review, or a timer ends; at most 10 waiting) and ${LEAD_SCHEDULED_JOBS_TOOL} (list, pause, resume or delete your own) and ${LEAD_SET_PLAN_TOOL} (your ordered plan for a space, shown in its progress panel on Lead) and ${LEAD_MAKE_THEME_TOOL} (a colour theme as a draft; the owner applies it) and ${LEAD_RESTART_TOOL} (only when the owner asks). Space and agent changes are limited per hour. Read: ${LEAD_STATUS_TOOL}, ${LEAD_READ_REPLY_TOOL}, ${LEAD_READ_CONVERSATION_TOOL}.`,
     `Decision card first (${LEAD_DECIDE_TOOL}): closing or deleting a space, permission modes, setup commands, limits, a local repo folder, cloning a GitHub repo that isn't on disk yet (an option with action { kind: "clone", repo, space? }, space being the name the new space will get; then create_space or attach_repo; a repo already on disk needs no card), and deleting a space (an option with action { kind: "delete_space", space }; then ${LEAD_DELETE_SPACE_TOOL}), filing a bug report (${LEAD_DRAFT_BUG_TOOL}, then an option with action { kind: "file_bug", draft }), and anything outward (merge, approve, PR comments, Slack). You can't answer Allow / Deny, merge, push, or change Pause, the "mine" and lead-messages switches, or a space's repo trust.`,
     `Agents the owner marked "mine" are read only to you: put what you'd do with them on Decisions. Spaces that opt out don't let you message their Auto-mode agents. When a tool refuses, don't retry it; put it on Decisions if it matters.`,
     `If a task or answer needs a connection that is missing (a tool, repo or account an agent can't reach), say so in your answer.`,

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import type { Decision, LeadDeskView } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
@@ -27,8 +27,11 @@ import { LeadChatContext } from "./leadMention.js"
 import { LeadSpaceChipsContext, messageSpaces } from "./leadSpaceChips.js"
 import { useDone } from "./LeadEvents.js"
 import { createStandAsk } from "./standAsk.js"
-import { LeadModeLabel, LeadModeSwitch } from "./LeadModeSwitch.js"
 import { LeadShellFrame } from "./leadShell/LeadShellFrame.js"
+import { ResearchPill, ResearchSwitch, researchLines, useResearch } from "./ResearchFirst.js"
+import { nextView, railHidden, START_VIEW } from "./leadShell/leadShellMachine.js"
+import { useShellAfterIdle } from "./leadShell/useShellAfterIdle.js"
+import { projectProgress } from "./leadShell/shellProgress.js"
 import { leadStatusLine } from "./leadShell/leadShellStatus.js"
 import "./chatBubbles.css"
 import "./today.css"
@@ -69,11 +72,12 @@ export interface LeadChatSlot {
 
 function ignore(): void {}
 
+// How long the card a project mark brought forward stays outlined.
+const SHOW_CARD_FLASH_MS = 2400
+
 interface LeadHomeProps {
   view: LeadDeskView | undefined
   lead: Agent | undefined
-  // Where the lead runs, its model and effort; opens the model picker.
-  leadChip?: ReactNode
   // The desk space's id, left out of Projects.
   deskId: string | null
   sections: HomeSections
@@ -101,11 +105,14 @@ interface LeadHomeProps {
   // Starts the lead as opening the desk does; stays on Lead.
   onStartLead: () => void
   onOpenSpace: (workspaceId: string) => void
-  // Opens a space on its Progress tab.
   // Phones: opens the list of spaces.
   onOpenSpaces: () => void
   onOpenConversation: (target: ConversationTarget) => void
   onChanged: () => void
+  // The server state shown: a new object with every answer.
+  snapshot: object | null
+  // Asks the server now; done when that answer is in.
+  onRefresh: () => Promise<void>
   // Opens Settings on the profile.
   onOpenSettings: () => void
   // There is a lead to type to; else the box goes through the job route.
@@ -126,8 +133,6 @@ interface LeadHomeProps {
   sidebar: ReactNode
   // Wide windows: groups, New space and the space menus, in the projects rail.
   railTools: RailTools
-  // Where the Lead's Auto goes, in the top bar's right zone; null until it is mounted.
-  liveSlot: HTMLElement | null
 }
 
 // The "Where we stand" button and /status: ask the lead in its chat through the normal send; one ask at a time.
@@ -220,7 +225,6 @@ export function FirstRun({ props, onSent, greeting }: { props: LeadHomeProps; on
           readOnly={busy}
           onChange={(event) => props.onText(event.target.value)}
         />
-        {wide && <LeadModeSwitch />}
         <MicButton voice={voice} />
         {props.talkButton}
         {/* aria-disabled while sending: disabling the pressed button would drop focus. */}
@@ -251,7 +255,7 @@ export function FirstRun({ props, onSent, greeting }: { props: LeadHomeProps; on
   )
 }
 
-// Nothing sits in Lead's stream: Permissions and Decisions are cards in the deck; what the lead did is on the Activity page.
+// Lead's stream holds only Research first's cards: Permissions and Decisions are cards in the deck; what the lead did is on the Activity page.
 const NO_LINES: readonly ExtraLine[] = []
 
 // Keeps the time Lead was last on screen, and when the tab comes back after a while, finds what arrived meanwhile.
@@ -283,6 +287,7 @@ function useLeadSeen(onReturn: (seenAt: number) => void): void {
 export function LeadHome(props: LeadHomeProps) {
   const { view, lead, loaded } = props
   const wide = useWide()
+  const [shellView, sendShell] = useReducer(nextView, START_VIEW)
   const leadName = leadNameOf(lead)
   const [sent, setSent] = useState(false)
   const [prefill, setPrefill] = useState<{ text: string; n: number } | null>(null)
@@ -293,14 +298,21 @@ export function LeadHome(props: LeadHomeProps) {
   const [newScroll, setNewScroll] = useState(0)
   const messagesNow = useRef(props.leadMessages)
   messagesNow.current = props.leadMessages
-  useLeadSeen((seenAt) => {
-    const view = returnView(messagesNow.current, seenAt, Date.now())
+  // When the tab came back, and the last look before that.
+  const returned = useRef<{ seenAt: number; at: number } | null>(null)
+  const showNewSince = (seenAt: number, at: number): void => {
+    const view = returnView(messagesNow.current, seenAt, at)
     if (view === null) return
     setNewId({ id: view.newId })
     setNewAt(seenAt)
     if (view.scroll) setNewScroll((count) => count + 1)
+  }
+  useLeadSeen((seenAt) => {
+    returned.current = { seenAt, at: Date.now() }
+    showNewSince(seenAt, Date.now())
   })
   const stand = useStandAsk(props.onSendLead)
+  const research = useResearch()
   // The deck is mounted once, into this box. The box sits in the chat, or in the shell view while cards wait there: one deck, one set of answers.
   const [deckBox] = useState(() => {
     const box = document.createElement("div")
@@ -308,6 +320,22 @@ export function LeadHome(props: LeadHomeProps) {
     return box
   })
   const [deckCount, setDeckCount] = useState(0)
+  // A tap on a project that needs the owner pages the deck to that card (cardId), else its first card; n changes with every tap.
+  const [jump, setJump] = useState<{ spaceId: string; panes: readonly string[]; cardId: string | null; n: number } | null>(null)
+  const agentsNow = useRef(props.agents)
+  agentsNow.current = props.agents
+  const showCard = useCallback(
+    (spaceId: string, cardId: string | null = null): void => {
+      const panes = agentsNow.current.filter((agent) => agent.workspaceId === spaceId).map((agent) => agent.paneId)
+      setJump((current) => ({ spaceId, panes, cardId, n: (current?.n ?? 0) + 1 }))
+      // A short outline says which card came to the front.
+      deckBox.classList.remove("sp-flash")
+      void deckBox.offsetWidth
+      deckBox.classList.add("sp-flash")
+      window.setTimeout(() => deckBox.classList.remove("sp-flash"), SHOW_CARD_FLASH_MS)
+    },
+    [deckBox],
+  )
   const decisions: readonly Decision[] = view?.decisions ?? []
   // Fixed once the lead's messages are in, so arriving messages do not move it.
   if (newId === null && props.chatReady && props.leadMessages.length > 0) setNewId({ id: leadNewId(props.leadMessages, seenAtOpen) })
@@ -329,7 +357,8 @@ export function LeadHome(props: LeadHomeProps) {
       )}
       {view &&<HeldJobs view={view} lead={lead} engineUp={props.engineUp} starting={props.starting} onStart={props.onStartLead} onChanged={props.onChanged} />}
       <div className="deck-anchor" />
-      {createPortal(<DecisionDeck decisions={decisions} {...(view?.sets === undefined ? {} : { sets: view.sets })} asks={asks} {...(props.caps === undefined ? {} : { caps: props.caps })} onCap={answerCap} context={context} folded={props.typingLong} onCount={setDeckCount} />, deckBox)}
+      <ResearchPill research={research} />
+      {createPortal(<DecisionDeck decisions={decisions} {...(view?.sets === undefined ? {} : { sets: view.sets })} asks={asks} {...(props.caps === undefined ? {} : { caps: props.caps })} onCap={answerCap} context={context} folded={props.typingLong} jump={jump} onCount={setDeckCount} />, deckBox)}
     </>
   )
   const statusAside =
@@ -341,8 +370,7 @@ export function LeadHome(props: LeadHomeProps) {
   // Narrow boxes hide the text and keep the icon (chatBubbles.css, .stand-btn).
   const standButton = (
     <span className="lead-aside">
-      {props.leadChip}
-      {wide && <LeadModeSwitch />}
+      <ResearchSwitch research={research} />
       <button type="button" className="link small stand-btn" title="Where we stand?" disabled={!props.engineUp} aria-disabled={stand.busy || undefined} onClick={() => void stand.press()}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
         <path d="M2 13h12M4 13V8M8 13V3M12 13V6" />
@@ -351,7 +379,7 @@ export function LeadHome(props: LeadHomeProps) {
       </button>
     </span>
   )
-  const extraLines = NO_LINES
+  const extraLines = useMemo(() => (research.page === null || research.page.runs.length === 0 ? NO_LINES : researchLines(research, props.now)), [research, props.now])
   const doneEntries = useDone()
   const chipSets = useMemo(() => messageSpaces(props.leadMessages, doneEntries, props.spaces, props.deskId), [props.leadMessages, doneEntries, props.spaces, props.deskId])
   const spaceChips = useMemo(() => ({ sets: chipSets, open: props.onOpenSpace }), [chipSets, props.onOpenSpace])
@@ -359,8 +387,28 @@ export function LeadHome(props: LeadHomeProps) {
   const hello = useOwnerGreeting(props.engineUp, props.leadMessages.length, sent)
   const greeting = hello.show ? <OwnerGreeting onSettings={props.onOpenSettings} onDismiss={hello.dismiss} /> : null
   const first = loaded && isFirstRun(props.spaces, props.deskId, props.leadMessages.length, sent, props.engineUp)
-  // The Shell: one layer per space, behind the chat . Nothing dims it after idle time.
+  // After a while without the owner the shell comes to the front, unless that would interrupt something.
+  useShellAfterIdle({
+    chat: !first && shellView === "chat",
+    busy: !loaded || asks.length > 0 || props.starting || lead?.status === "working",
+    send: sendShell,
+    lastId: props.leadMessages.findLast((message) => message.kind !== "prompt")?.id ?? null,
+    newId: newId?.id ?? null,
+    cards: deckCount,
+    snapshot: props.snapshot,
+    refresh: props.onRefresh,
+    onFresh: (acted) => {
+      // A locked phone gets its messages only now: the divider goes in then, unless the owner is already reading.
+      const back = returned.current
+      returned.current = null
+      if (back !== null && !acted && newId?.id == null) showNewSince(back.seenAt, back.at)
+    },
+  })
+  // The Shell: one layer per space, behind the chat.
   const spaceView = useMemo(() => spaceRows({ spaces: props.spaces, agents: props.agents, asks: props.asks, decisions, deskId: props.deskId }), [props.spaces, props.agents, props.asks, decisions, props.deskId])
+  // Done today is worked out again each minute, not on every render.
+  const minute = Math.floor(props.now / 60_000)
+  const progress = useMemo(() => projectProgress({ spaces: props.spaces, agents: props.agents, rows: spaceView, asks: props.asks, decisions, deskId: props.deskId, now: props.now }), [props.spaces, props.agents, spaceView, props.asks, decisions, props.deskId, minute])
   const activities = useMemo(() => spaceActivities(projects, props.agents, workingBySpace(spaceView)), [projects, props.agents, spaceView])
   const shellLayers = useMemo(() => withAsks(chooseLayers(activities), props.asks.length), [activities, props.asks.length])
   const shellState = useShellState(overallState(activities, props.asks.length))
@@ -373,7 +421,7 @@ export function LeadHome(props: LeadHomeProps) {
       {props.sidebar}
     </ProjectsDrawer>
   )
-  const railColumn = rail ? <ProjectsRail lines={projects} tools={props.railTools} onOpenSpace={props.onOpenSpace} onAdd={addProject} /> : null
+  const railColumn = rail ? <ProjectsRail hidden={!first && railHidden(shellView)} lines={projects} tools={props.railTools} onOpenSpace={props.onOpenSpace} onAdd={addProject} /> : null
   if (first)
     return (
       <main className={`channel lead-home first${rail ? " with-rail" : ""}`} aria-label="Lead">
@@ -412,13 +460,12 @@ export function LeadHome(props: LeadHomeProps) {
             The engine is down. Decisions and history show as last seen.
           </p>
         )}
-          <LeadShellFrame layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length, deckCount)} deckBox={deckBox} deckCount={deckCount} needs={props.asks.length > 0} headSlot={props.railSlot} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces} spaceView={spaceView} showRings={props.showRings ?? false} onRingsShown={props.onRingsShown ?? ignore}>
+          <LeadShellFrame view={shellView} send={sendShell} layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length, deckCount)} messages={props.leadMessages} deckBox={deckBox} deckCount={deckCount} needs={props.asks.length > 0} headSlot={props.railSlot} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces} spaceView={spaceView} showRings={props.showRings ?? false} onRingsShown={props.onRingsShown ?? ignore} projects={progress} onCard={showCard} stepActions={{ disabled: !props.engineUp, onChanged: props.onChanged, onAskLead: (text) => setPrefill((current) => ({ text, n: (current?.n ?? 0) + 1 })) }}>
             {chat}
           </LeadShellFrame>
       </div>
       {railColumn}
       {drawer}
-      <LeadModeLabel slot={wide ? null : props.liveSlot} />
     </main>
   )
 }

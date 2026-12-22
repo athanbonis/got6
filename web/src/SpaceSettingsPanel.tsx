@@ -8,7 +8,7 @@ import { LeadMessagesSection } from "./LeadMessagesSection.js"
 import { RepoTrustSection } from "./RepoTrustSection.js"
 import { LeadPauseSection } from "./LeadPauseSection.js"
 import { AutoHandoverSection } from "./AutoHandoverSection.js"
-import { RoleModelsSection } from "./RoleModelsSection.js"
+import { ProjectPresetSection } from "./ProjectPresetSection.js"
 import { WorkflowPackSection } from "./WorkflowPackSection.js"
 import { SpendCapSection } from "./SpendCapSection.js"
 import { SpendLimitSection } from "./SpendLimitSection.js"
@@ -40,8 +40,8 @@ function Setting({ id, space, disabled, onSaved }: SpaceSettingsPanelProps & { i
       return <StartInMainSection spaceId={spaceId} disabled={disabled} />
     case "autoHandover":
       return <AutoHandoverSection spaceId={spaceId} disabled={disabled} onSaved={onSaved} />
-    case "roleModels":
-      return <RoleModelsSection spaceId={spaceId} disabled={disabled} />
+    case "preset":
+      return <ProjectPresetSection spaceId={spaceId} disabled={disabled} />
     case "workflowPack":
       return <WorkflowPackSection spaceId={spaceId} disabled={disabled} />
     case "worktreeSetup":

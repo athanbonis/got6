@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify"
+import { pickToSave, type AccountChoiceView } from "../../shared/accounts.js"
 import { isRecord } from "../../shared/guards.js"
 import { placeKey, samePlace, type Place, type PlacePick, type SwitchDone } from "../../shared/place.js"
 import { fromLead } from "../core/leadHeader.js"
@@ -49,14 +50,18 @@ export interface PlaceDeps {
   }
   // Kinds a new agent can start as, in order.
   kinds: () => readonly string[]
+  // Every kind that could run here once installed; the ones kinds() lacks show as not installed. Absent: none shown.
+  allKinds?: () => readonly string[]
   // false only when the kind's own login is known to be missing.
   loginWorks: (kind: string) => Promise<boolean | null>
   isLead: (agent: SnapshotAgent) => boolean
   // The lead's saved choice follows a switch of its own, so its next start keeps it. Absent: no lead.
   leadPicked?: (pick: PlacePick) => Promise<void>
+  // The agent's account row on its kind's own login; null when there are fewer than 2 accounts. Absent: no accounts.
+  accounts?: (agent: SnapshotAgent, lead: boolean) => AccountChoiceView | null
 }
 
-export type PlaceState = "ready" | "signed-out" | "off" | "not-set-up"
+export type PlaceState = "ready" | "signed-out" | "off" | "not-set-up" | "not-installed"
 
 export interface PlaceView extends Place {
   key: string
@@ -81,7 +86,8 @@ export function kindPlaceLabel(kind: string): string {
 }
 
 // Every place on this computer, ready or not: each installed kind's own login, then each provider entry on each kind that takes one.
-export async function placesView(deps: Pick<PlaceDeps, "providers" | "kinds" | "loginWorks">): Promise<PlaceView[]> {
+// A kind that isn't installed shows last, so it is never a mystery; it can't be picked.
+export async function placesView(deps: Pick<PlaceDeps, "providers" | "kinds" | "loginWorks" | "allKinds">): Promise<PlaceView[]> {
   const own = await Promise.all(
     deps.kinds().map(async (kind): Promise<PlaceView> => {
       const adapter = adapterFor(kind)
@@ -111,7 +117,12 @@ export async function placesView(deps: Pick<PlaceDeps, "providers" | "kinds" | "
       }
     }),
   )
-  return [...own, ...via]
+  const installed = new Set(deps.kinds())
+  const missing = (deps.allKinds?.() ?? []).filter((kind) => !installed.has(kind)).map((kind): PlaceView => {
+    const label = adapterFor(kind)?.label ?? kind
+    return { key: kind, kind, provider: null, label: kindPlaceLabel(kind), chip: label, detail: `Needs ${runnerOf(kind)} on this computer`, state: "not-installed", models: "kind" }
+  })
+  return [...own, ...via, ...missing]
 }
 
 export interface PlaceSwitchView {
@@ -121,9 +132,15 @@ export interface PlaceSwitchView {
 
 export interface AgentPlaceView {
   current: PlacePick
+  // The current model's name when the kind's list may not have it (an older model it is pinned to); null: none or unknown.
+  modelLabel: string | null
   queued: PlacePick | null
+  // The account a queued switch moves to; null when none.
+  queuedAccount: string | null
   lead: boolean
   busy: boolean
+  // The account row; null when not shown.
+  accounts: AccountChoiceView | null
 }
 
 export type ApplyResult = { ok: true; done: SwitchDone } | { ok: false; status: number; error: string; note?: string }
@@ -133,10 +150,14 @@ export interface PlaceSwitches {
   // Each poll: a queued switch whose agent's turn ended goes now; one whose agent is gone or changed is dropped.
   check(snapshot: EngineSnapshot | null): Promise<void>
   queued(paneId: string): PlacePick | undefined
+  // Where the agent runs now.
+  current(agent: SnapshotAgent): PlacePick
+  // A preset's move: now when idle, else once its turn ends. Under the guard on a fresh snapshot.
+  moveIdle(fresh: EngineSnapshot, paneId: string, expectName: string, pick: PlacePick): Promise<ApplyResult>
 }
 
 export function createPlaceSwitches(deps: PlaceDeps): PlaceSwitches {
-  const queue = new Map<string, { name: string; pick: PlacePick }>()
+  const queue = new Map<string, { name: string; pick: PlacePick; account?: string }>()
 
   const currentOf = (agent: SnapshotAgent): PlacePick => {
     const provider = deps.providers?.startedProvider(agent) ?? null
@@ -165,6 +186,7 @@ export function createPlaceSwitches(deps: PlaceDeps): PlaceSwitches {
     if (view === undefined) return `${labelOf(place)} can't run agents here.`
     if (view.state === "ready") return null
     if (view.state === "signed-out") return `${view.label} isn't signed in.`
+    if (view.state === "not-installed") return `${view.label} isn't installed.`
     return `${view.label} isn't set up yet.`
   }
 
@@ -175,8 +197,18 @@ export function createPlaceSwitches(deps: PlaceDeps): PlaceSwitches {
     return parts.length === 0 ? "its default model" : parts.join(" and ")
   }
 
+  // A move to another account of the kind's own login: null when it is the account it runs on now, "bad" when it can't be.
+  const accountMove = (agent: SnapshotAgent, lead: boolean, target: PlacePick, account: string): { to: string; pick: string | null; fromLabel: string; toLabel: string } | null | "bad" => {
+    const view = deps.accounts?.(agent, lead) ?? null
+    if (view === null || target.provider !== null || target.kind !== agent.agentType || !view.list.some((one) => one.id === account)) return "bad"
+    if (account === view.current) return null
+    const label = (id: string): string => view.list.find((one) => one.id === id)?.label ?? "a removed account"
+    return { to: account, pick: pickToSave(view, account), fromLabel: label(view.current), toLabel: label(account) }
+  }
+
   // Under the guard on a fresh snapshot.
-  const apply = async (fresh: EngineSnapshot, paneId: string, expectName: string, raw: PlacePick, when: SwitchWhen): Promise<ApplyResult> => {
+  // account: the account to move to on the kind's own login (an id or "usual"); undefined keeps the account.
+  const apply = async (fresh: EngineSnapshot, paneId: string, expectName: string, raw: PlacePick, when: SwitchWhen, account?: string): Promise<ApplyResult> => {
     const agent = fresh.agents.find((candidate) => candidate.paneId === paneId)
     if (!agent) return { ok: false, status: 404, error: "not_found" }
     if (expectName.toLowerCase() !== agent.name.toLowerCase()) return { ok: false, status: 409, error: "changed" }
@@ -185,7 +217,10 @@ export function createPlaceSwitches(deps: PlaceDeps): PlaceSwitches {
     if (deps.handovers.active(agent.paneId)) return { ok: false, status: 409, error: "already" }
     const current = currentOf(agent)
     const lead = deps.isLead(agent)
-    const plan = planSwitch({ current, target, shifts: deps.shiftsOf(agent.paneId), targetResumes: adapterFor(target.kind)?.headless?.resumes === true, lead })
+    const move = account === undefined ? null : accountMove(agent, lead, target, account)
+    if (move === "bad") return { ok: false, status: 400, error: "bad_account" }
+    // Each login keeps its own history, so another account is always a fresh session with a handover note.
+    const plan = move !== null ? { step: "fresh" as const } : planSwitch({ current, target, shifts: deps.shiftsOf(agent.paneId), targetResumes: adapterFor(target.kind)?.headless?.resumes === true, lead })
     if (plan.step !== "none" && plan.step !== "same") {
       const note = await readyNote(target)
       if (note !== null) return { ok: false, status: 422, error: "not_ready", note }
@@ -194,8 +229,8 @@ export function createPlaceSwitches(deps: PlaceDeps): PlaceSwitches {
     if (gate === "busy") return { ok: false, status: 409, error: "agent_busy" }
     if (gate === "queue") {
       const replaced = queue.has(agent.paneId)
-      queue.set(agent.paneId, { name: agent.name, pick: target })
-      if (!replaced) await deps.addNote(agent, placeQueuedNoteText(agent.name, samePlace(current, target) ? sameNoteParts(agent, current, target) : labelOf(target)))
+      queue.set(agent.paneId, { name: agent.name, pick: target, ...(move === null ? {} : { account: move.to }) })
+      if (!replaced) await deps.addNote(agent, placeQueuedNoteText(agent.name, move !== null ? move.toLabel : samePlace(current, target) ? sameNoteParts(agent, current, target) : labelOf(target)))
       return { ok: true, done: "queued" }
     }
     queue.delete(agent.paneId)
@@ -216,8 +251,8 @@ export function createPlaceSwitches(deps: PlaceDeps): PlaceSwitches {
       await deps.addNote(agent, switchedNoteText(agent.name, sameNoteParts(agent, current, target)))
       return { ok: true, done: "same" }
     }
-    const from = labelOf(current)
-    const to = labelOf(target)
+    const from = move !== null ? move.fromLabel : labelOf(current)
+    const to = move !== null ? move.toLabel : labelOf(target)
     const resumeId = plan.step === "resume" ? plan.sessionId : null
     const started = await deps.handovers.switchPlace(fresh, agent.paneId, agent.name, {
       kind: target.kind,
@@ -229,6 +264,7 @@ export function createPlaceSwitches(deps: PlaceDeps): PlaceSwitches {
       ...(plan.step === "resume" ? { away: { label: from, since: plan.endedAt } } : {}),
       note: resumeId === null ? placeFreshNoteText(agent.name, from, to) : placeResumeNoteText(agent.name, to),
       failNote: placeFailedNoteText(agent.name, from, to),
+      ...(move === null ? {} : { account: { pick: move.pick } }),
     })
     if (!started.ok) return started
     return { ok: true, done: resumeId === null ? "fresh" : "resume" }
@@ -237,6 +273,8 @@ export function createPlaceSwitches(deps: PlaceDeps): PlaceSwitches {
   let checking = false
   return {
     queued: (paneId) => queue.get(paneId)?.pick,
+    current: (agent) => currentOf(agent),
+    moveIdle: (fresh, paneId, expectName, pick) => apply(fresh, paneId, expectName, pick, "after-turn"),
     async check(snapshot) {
       if (checking || queue.size === 0 || snapshot === null) return
       checking = true
@@ -250,7 +288,7 @@ export function createPlaceSwitches(deps: PlaceDeps): PlaceSwitches {
           if (!deps.isIdle(agent) || deps.switching.has(paneId)) continue
           await deps.run(async (fresh) => {
             if (queue.get(paneId) !== item) return
-            const result = await apply(fresh, paneId, item.name, item.pick, "after-turn")
+            const result = await apply(fresh, paneId, item.name, item.pick, "after-turn", item.account)
             if (!result.ok) {
               queue.delete(paneId)
               const live = fresh.agents.find((candidate) => candidate.paneId === paneId)
@@ -271,10 +309,14 @@ export function createPlaceSwitches(deps: PlaceDeps): PlaceSwitches {
         const snapshot = await deps.poller.tick()
         const agent = snapshot?.agents.find((candidate) => candidate.paneId === paneId)
         if (!agent) return reply.code(404).send({ error: "not_found" })
-        return reply.send({ current: currentOf(agent), queued: queue.get(paneId)?.pick ?? null, lead: deps.isLead(agent), busy: !deps.isIdle(agent) } satisfies AgentPlaceView)
+        const current = currentOf(agent)
+        const modelLabel = current.provider === null && current.model !== null ? (modelOption(current.kind, current.model)?.label ?? null) : null
+        const lead = deps.isLead(agent)
+        const item = queue.get(paneId)
+        return reply.send({ current, modelLabel, queued: item?.pick ?? null, queuedAccount: item?.account ?? null, lead, busy: !deps.isIdle(agent), accounts: deps.accounts?.(agent, lead) ?? null } satisfies AgentPlaceView)
       })
 
-      // body: {expectName, kind, provider, model, effort, when?: "now" | "after-turn"}. The owner's own (never the lead's tools,
+      // body: {expectName, kind, provider, model, effort, when?: "now" | "after-turn", account?: an id or "usual" on the kind's own login}. The owner's own (never the lead's tools,
       // which keep PUT .../model and start_agent).
       app.put("/api/agents/:paneId/place", { bodyLimit: 2048 }, async (request, reply) => {
         if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
@@ -282,10 +324,12 @@ export function createPlaceSwitches(deps: PlaceDeps): PlaceSwitches {
         const pick = checkPick(request.body)
         const whenRaw = isRecord(request.body) ? request.body.when : undefined
         const when: SwitchWhen | null = whenRaw === undefined || whenRaw === "now" ? "now" : whenRaw === "after-turn" ? "after-turn" : null
-        if (expectName === null || pick === null || when === null) return reply.code(400).send({ error: "invalid_body" })
+        const accountRaw = isRecord(request.body) ? request.body.account : undefined
+        const account = accountRaw === undefined || accountRaw === null ? undefined : typeof accountRaw === "string" && accountRaw.length <= 64 ? accountRaw : null
+        if (expectName === null || pick === null || when === null || account === null) return reply.code(400).send({ error: "invalid_body" })
         const paneId = stringParam(request, "paneId")
         return deps.withFreshSnapshot(reply, async (fresh) => {
-          const result = await apply(fresh, paneId, expectName, pick, when)
+          const result = await apply(fresh, paneId, expectName, pick, when, account)
           if (!result.ok) return reply.code(result.status).send({ error: result.error, ...(result.note === undefined ? {} : { note: result.note }) })
           return reply.send({ done: result.done } satisfies PlaceSwitchView)
         })

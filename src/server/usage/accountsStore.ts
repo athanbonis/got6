@@ -44,6 +44,11 @@ export interface AccountsStore {
   // The agent's own choice; null follows the space.
   setAgent(agent: AgentKey, kind: string, id: string | null): Promise<void>
   agentChoice(agent: AgentKey, kind: string): string | null
+  // The agent's own account from the model picker (an account id, or USUAL_LOGIN), kept across new sessions; null follows
+  // its space (the lead: the default). Unlike setAgent, also after the first run: the next new session starts there.
+  // False when the setting is off or the id is not a live account of the kind.
+  setPick(agent: AgentKey, kind: string, id: string | null): Promise<boolean>
+  pickOf(agent: AgentKey, kind: string): string | null
   // True once the agent has run: its account is fixed.
   hasStarted(agent: AgentKey, kind: string): boolean
   setSpace(space: SpaceKey, kind: string, id: string | null): Promise<void>
@@ -87,7 +92,8 @@ export interface SpaceKey {
 interface Data {
   kinds: Record<string, KindAccounts>
   // started: the account the agent first ran on (null id: the default), kept for resume. Without it, only a choice before the first run.
-  agents: { paneId: string; name: string; kind: string; id: string | null; started?: true }[]
+  // pick: the agent's own choice from the model picker (an id or USUAL_LOGIN), kept when the pin changes.
+  agents: { paneId: string; name: string; kind: string; id: string | null; started?: true; pick?: string }[]
   spaces: { id: string; label: string; kind: string; accountId: string }[]
 }
 
@@ -100,7 +106,7 @@ function trimAgents(agents: Data["agents"], follows: (kind: string) => boolean):
   let extra = agents.length - MAX_AGENTS
   if (extra <= 0) return agents
   const out = agents.filter((a) => {
-    if (extra > 0 && a.id === null && a.started === true && follows(a.kind)) {
+    if (extra > 0 && a.id === null && a.started === true && a.pick === undefined && follows(a.kind)) {
       extra--
       return false
     }
@@ -135,7 +141,7 @@ export function parseAccountsFile(raw: string | null): Data {
       }
     }
     const agents = Array.isArray(parsed.agents)
-      ? parsed.agents.filter((a): a is Data["agents"][number] => isRecord(a) && typeof a.paneId === "string" && typeof a.name === "string" && typeof a.kind === "string" && (a.id === null || isAccountId(a.id)) && (a.started === undefined || a.started === true)).slice(-MAX_AGENTS)
+      ? parsed.agents.filter((a): a is Data["agents"][number] => isRecord(a) && typeof a.paneId === "string" && typeof a.name === "string" && typeof a.kind === "string" && (a.id === null || isAccountId(a.id)) && (a.started === undefined || a.started === true) && (a.pick === undefined || a.pick === USUAL_LOGIN || isAccountId(a.pick))).slice(-MAX_AGENTS)
       : []
     const spaces = Array.isArray(parsed.spaces)
       ? parsed.spaces.filter((s): s is Data["spaces"][number] => isRecord(s) && typeof s.id === "string" && typeof s.label === "string" && typeof s.kind === "string" && (s.accountId === USUAL_LOGIN || isAccountId(s.accountId)))
@@ -215,6 +221,10 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
     return k.accounts.some((a) => a.id === id) || k.kept.some((a) => a.id === id)
   }
   const newId = deps.newId ?? ((): string => randomBytes(6).toString("hex"))
+  // The agent's own pick carried over to a record that replaces its old one.
+  const keepPick = (old: Data["agents"][number] | undefined): { pick?: string } => (old?.pick === undefined ? {} : { pick: old.pick })
+  // The agent's choice for a new session: its pick, else a choice made before its first run.
+  const choiceOf = (pinned: Data["agents"][number] | undefined): string | null => pinned?.pick ?? (pinned?.started === true ? null : (pinned?.id ?? null))
   const noKind = (kind: string): boolean => !/^[a-z][a-z0-9-]{0,30}$/.test(kind)
 
   return {
@@ -285,9 +295,25 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       if (!deps.enabled() || (id !== null && !kindOf(load(), kind).accounts.some((a) => a.id === id))) return
       const d = load()
       if (d.agents.some((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind && a.started === true)) return
-      const rest = d.agents.filter((a) => !(a.paneId === agent.paneId && a.name === agent.name && a.kind === kind))
-      await save({ ...d, agents: id === null ? rest : trimAgents([...rest, { ...agent, kind, id }], isFollowing) })
+      const old = d.agents.find((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind)
+      const rest = d.agents.filter((a) => a !== old)
+      await save({ ...d, agents: id === null && old?.pick === undefined ? rest : trimAgents([...rest, { ...agent, kind, id, ...keepPick(old) }], isFollowing) })
     },
+    async setPick(agent, kind, id) {
+      if (!deps.enabled() || noKind(kind)) return false
+      if (id !== null && id !== USUAL_LOGIN && !kindOf(load(), kind).accounts.some((a) => a.id === id)) return false
+      const d = load()
+      const old = d.agents.find((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind)
+      const rest = d.agents.filter((a) => a !== old)
+      const base = old ?? { ...agent, kind, id: null }
+      const { pick: _was, ...without } = base
+      const next: Data["agents"][number] = id === null ? without : { ...without, pick: id }
+      // A record that says nothing any more (no pin, no choice) is dropped.
+      const empty = next.id === null && next.started !== true && next.pick === undefined
+      await save({ ...d, agents: empty ? rest : trimAgents([...rest, next], isFollowing) })
+      return true
+    },
+    pickOf: (agent, kind) => (deps.enabled() ? (load().agents.find((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind)?.pick ?? null) : null),
     hasStarted: (agent, kind) => deps.enabled() && load().agents.some((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind && a.started === true),
     agentChoice: (agent, kind) => (deps.enabled() ? (load().agents.find((a) => a.paneId === agent.paneId && a.name === agent.name && a.kind === kind)?.id ?? null) : null),
     async setSpace(space, kind, id) {
@@ -334,14 +360,14 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
     clearMove(agent) {
       for (const key of [...moves.keys()]) if (key.startsWith(`${agent.paneId}\n${agent.name}\n`)) moves.delete(key)
     },
-    users: (kind, id) => (deps.enabled() ? load().agents.filter((a) => a.kind === kind && a.id === id).map((a) => a.name) : []),
+    users: (kind, id) => (deps.enabled() ? load().agents.filter((a) => a.kind === kind && (a.id === id || a.pick === id)).map((a) => a.name) : []),
     folderPreview(run) {
       if (!deps.enabled()) return null
       const d = load()
       const k = kindOf(d, run.kind)
       const pinned = d.agents.find((a) => a.paneId === run.agent.paneId && a.name === run.agent.name && a.kind === run.kind)
       const space = d.spaces.find((s) => s.id === run.space.id && s.label === run.space.label && s.kind === run.kind)?.accountId ?? null
-      const id = resolveAccountId({ agent: pinned?.started === true ? null : (pinned?.id ?? null), space, global: k.defaultId, lead: false }, (x) => k.accounts.some((a) => a.id === x))
+      const id = resolveAccountId({ agent: choiceOf(pinned), space, global: k.defaultId, lead: false }, (x) => k.accounts.some((a) => a.id === x))
       return id === null ? null : folder(run.kind, id)
     },
     folderFor(run) {
@@ -349,7 +375,7 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       if (!deps.enabled() && !follows) {
         // A fresh start of a following kind with the setting off runs on the usual login, so an old account pin is replaced: the next resume finds the thread there.
         const old = isFollowing(run.kind) && run.fresh ? load().agents.find((a) => a.paneId === run.agent.paneId && a.name === run.agent.name && a.kind === run.kind && a.id !== null) : undefined
-        if (old !== undefined) void save({ ...load(), agents: trimAgents([...load().agents.filter((a) => a !== old), { ...run.agent, kind: run.kind, id: null, started: true as const }], isFollowing) }).catch(() => undefined)
+        if (old !== undefined) void save({ ...load(), agents: trimAgents([...load().agents.filter((a) => a !== old), { ...run.agent, kind: run.kind, id: null, started: true as const, ...keepPick(old) }], isFollowing) }).catch(() => undefined)
         return { folder: null }
       }
       const d = load()
@@ -362,14 +388,14 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
           return known(run.kind, pinned.id) ? { folder: folder(run.kind, pinned.id) } : { folder: null, refuse: "gone" }
         }
         // Started on the usual login: no pin is needed. An unstarted choice left on the agent is replaced, so it is not mistaken for a start.
-        if (deps.enabled() && pinned !== undefined && pinned.started !== true) void save({ ...d, agents: trimAgents([...d.agents.filter((a) => a !== pinned), { ...run.agent, kind: run.kind, id: null, started: true as const }], isFollowing) }).catch(() => undefined)
+        if (deps.enabled() && pinned !== undefined && pinned.started !== true) void save({ ...d, agents: trimAgents([...d.agents.filter((a) => a !== pinned), { ...run.agent, kind: run.kind, id: null, started: true as const, ...keepPick(pinned) }], isFollowing) }).catch(() => undefined)
         return { folder: null }
       }
       // A removed account still counts for the agent that started on it (resume); a new choice needs a live one.
       const live = (id: string): boolean => k.accounts.some((a) => a.id === id)
       const space = d.spaces.find((s) => s.id === run.space.id && s.label === run.space.label && s.kind === run.kind)?.accountId ?? null
       const fixed = pinned?.started === true && !run.fresh
-      const chosen = fixed ? (pinned.id !== null && known(run.kind, pinned.id) ? pinned.id : null) : resolveAccountId({ agent: pinned?.started === true ? null : (pinned?.id ?? null), space, global: k.defaultId, lead: run.lead }, live)
+      const chosen = fixed ? (pinned.id !== null && known(run.kind, pinned.id) ? pinned.id : null) : resolveAccountId({ agent: choiceOf(pinned), space, global: k.defaultId, lead: run.lead }, live)
       // A move decided at the usage limit (moveTo) wins once, for a new session only; a removed account is not used.
       const moveKey = `${run.agent.paneId}\n${run.agent.name}\n${run.kind}`
       const moved = run.fresh && moves.has(moveKey) ? moves.get(moveKey) : undefined
@@ -393,7 +419,7 @@ export function openAccountsStore(deps: AccountsDeps): AccountsStore & { settled
       if (!fixed) {
         // Pin on the first run; the write is queued and a failure only means the next run decides again.
         const rest = d.agents.filter((a) => a !== pinned)
-        void save({ ...d, agents: trimAgents([...rest, { ...run.agent, kind: run.kind, id, started: true as const }], isFollowing) }).catch(() => undefined)
+        void save({ ...d, agents: trimAgents([...rest, { ...run.agent, kind: run.kind, id, started: true as const, ...keepPick(pinned) }], isFollowing) }).catch(() => undefined)
       }
       return { folder: id === null ? null : folder(run.kind, id), ...(note === undefined ? {} : { note }) }
     },

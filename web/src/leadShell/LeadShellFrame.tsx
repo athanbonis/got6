@@ -1,15 +1,22 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { ShellCanvas } from "../shell/ShellCanvas.js"
 import { useBox } from "../shell/ShellStage.js"
 import type { ShellState } from "../shell/shellGeometry.js"
 import type { ShellLayer } from "../shell/shellLayers.js"
 import { LeadShellContext, type LeadShellValue } from "./leadShellContext.js"
-import { canvasTap, chatReachable, escapeIsOurs, headerButtonLabel, nextView, ringsOpen, shellForward, shellSpeed, START_VIEW } from "./leadShellMachine.js"
-import { allAnswered, ALL_ANSWERED_MS, cardsMaxHeight, cardsShown, shellFit } from "./leadShellCards.js"
+import { canvasTap, chatReachable, escapeIsOurs, headerButtonLabel, ringsOpen, shellForward, shellSpeed, type ShellEvent, type ShellView } from "./leadShellMachine.js"
+import { allAnswered, ALL_ANSWERED_MS, calmFit, cardsMaxHeight, cardsShown, marksRoom, marksThatFit, panelMaxHeight, shellFit } from "./leadShellCards.js"
+import { backLabel, chatEnd, newsSince, newsSpoken, newsText } from "./shellNews.js"
+import { slideCentred } from "./leadShellSlide.js"
+import { useReducedMotion } from "../useReducedMotion.js"
+import type { Message } from "../../../src/shared/types.js"
 import { opensSpace, ringGap, ringRows, sceneSize } from "./leadShellRings.js"
 import { detailRoom, panelHeight, PANEL_LIFT, ringDetail, tapRing } from "./leadShellDetail.js"
 import { spacesSummary, type SpaceRows } from "../shell/shellSpaceRows.js"
+import { drawingSpot, type ProjectProgress } from "./shellProgress.js"
+import { ShellProgress, type StepActions } from "./ShellProgressPanel.js"
+import { saveChosenTab } from "../spaceTabs.js"
 import "./leadShell.css"
 
 // How long the "reply arrives" mark stays on the frame; the new bubble grows in place meanwhile.
@@ -19,10 +26,15 @@ const HEAD_CLEAR_PHONE = 8
 const HEAD_CLEAR_DESKTOP = 64
 
 interface Props {
+  // Kept by the Lead page, which hides the projects rail with it.
+  view: ShellView
+  send: (event: ShellEvent) => void
   layers: readonly ShellLayer[]
   state: ShellState
   summary: string
   statusLine: string
+  // The lead chat, for the count of new messages on Back to chat.
+  messages: readonly Message[]
   needs: boolean
   // The Decisions deck's own box (mounted once by the page) and how many cards wait: they show here, in the shell view.
   deckBox: HTMLElement | null
@@ -36,17 +48,51 @@ interface Props {
   // True once, when a link or Back asks for the rings; onRingsShown says they are open.
   showRings: boolean
   onRingsShown: () => void
+  // Every project's progress, for the marks round the shell; a tap on one that needs the owner calls onCard with its card.
+  projects: readonly ProjectProgress[]
+  onCard: (spaceId: string, cardId?: string | null) => void
+  // Approve, Not now and Ask why on a plan step waiting on the owner; Ask why goes back to the chat with the words in its box.
+  stepActions: StepActions
   children: ReactNode
 }
 
 // The lead chat over its living shell: the shell runs blurred behind the chat; the top bar's shell button, or a tap on the chat's edge, brings it forward; a tap on the shell opens it into one ring per space.
 export function LeadShellFrame(props: Props) {
-  const [view, send] = useReducer(nextView, START_VIEW)
+  const { view, send } = props
   const [working, setWorking] = useState(false)
   const [arrive, setArrive] = useState(false)
   const wasWorking = useRef(false)
   const host = useRef<HTMLDivElement>(null)
   const box = useBox(host)
+  const reduce = useReducedMotion()
+  // The frame goes away (the first-run page): the next one starts at the chat.
+  useEffect(() => () => send("back"), [send])
+  // Focus that was in the hidden rail or the chat goes to the button that brings them back.
+  const shellButton = useRef<HTMLButtonElement>(null)
+  const forward = shellForward(view)
+  const last = useRef({ forward, w: 0 })
+  // The chat's end when the shell came in front of it, and what the lead wrote since.
+  const end = useRef<string | null>(null)
+  if (!forward || end.current === null) end.current = chatEnd(props.messages)
+  const news = forward ? newsSince(props.messages, end.current) : 0
+  // Back to chat keeps its words, so its width, while it fades out.
+  const backNews = useRef<string | null>(null)
+  if (forward) backNews.current = newsText(news)
+  useLayoutEffect(() => {
+    const frame = host.current
+    if (frame === null) return
+    const was = last.current
+    const w = frame.clientWidth
+    last.current = { forward, w }
+    if (was.forward === forward) return
+    if (forward) {
+      if (document.activeElement?.closest(".lead-rail[hidden], .ls-chat")) shellButton.current?.focus()
+      // The chat keeps its width while it is behind, so its lines do not wrap again as it fades.
+      if (was.w > 0 && was.w !== w) frame.style.setProperty("--ls-chat-w", `${was.w}px`)
+      else frame.style.removeProperty("--ls-chat-w")
+    }
+    slideCentred(frame, was.w, w, reduce)
+  })
   const rings = props.layers.filter((layer) => layer.label !== null).length
 
   const value = useMemo<LeadShellValue>(() => ({ reportWorking: setWorking }), [])
@@ -78,8 +124,18 @@ export function LeadShellFrame(props: Props) {
   const { deckBox } = props
   useLayoutEffect(() => {
     if (deckBox === null) return
-    const to = cardsOn ? slot.current : host.current?.querySelector(".deck-anchor")
-    if (to && deckBox.parentElement !== to) to.appendChild(deckBox)
+    const place = host.current?.querySelector<HTMLElement>(".deck-anchor")
+    const to = cardsOn ? slot.current : place
+    if (!to || deckBox.parentElement === to) return
+    const feed = host.current?.querySelector<HTMLElement>(".feed")
+    const was = { top: feed?.scrollTop ?? 0, h: feed?.clientHeight ?? 0 }
+    to.appendChild(deckBox)
+    place?.removeAttribute("style")
+    if (!cardsOn || !place || !feed) return
+    // The deck's room in the chat stays empty while it is away, so the chat keeps its scroll position.
+    place.style.cssText = "display: block; flex: none"
+    place.style.height = `${Math.max(0, feed.clientHeight - was.h)}px`
+    feed.scrollTop = was.top
   })
   const [done, setDone] = useState(false)
   const before = useRef(props.deckCount)
@@ -102,6 +158,12 @@ export function LeadShellFrame(props: Props) {
   const tap = canvasTap(view)
   const open = ringsOpen(view)
   const [picked, setPicked] = useState<string | null>(null)
+  // The project whose parts are open in the card's place, and that panel's height.
+  const [project, setProject] = useState<string | null>(null)
+  const [panelH, setPanelH] = useState(0)
+  useEffect(() => {
+    if (view !== "shell") setProject(null)
+  }, [view])
   const { showRings, onRingsShown } = props
   useEffect(() => {
     if (!showRings) return
@@ -123,7 +185,10 @@ export function LeadShellFrame(props: Props) {
   )
   const phone = props.headSlot !== null
   // On desktop the frame's own header row sits over its top.
-  const fit = cardsOn ? shellFit(box.h, size.h, cardsBox.h, phone ? HEAD_CLEAR_PHONE : HEAD_CLEAR_DESKTOP) : null
+  const headClear = phone ? HEAD_CLEAR_PHONE : HEAD_CLEAR_DESKTOP
+  // An open project panel takes the cards' place, so the shell fits above it the same way.
+  const panelOn = view === "shell" && project !== null && panelH > 0
+  const fit = panelOn ? shellFit(box.h, size.h, panelH, headClear) : cardsOn ? shellFit(box.h, size.h, cardsBox.h, headClear) : calmFit(box.w, view)
   const pressRow = (id: string): void => {
     const tap = tapRing(picked, id)
     if (tap.kind === "open") goTo(tap.spaceId)
@@ -141,7 +206,7 @@ export function LeadShellFrame(props: Props) {
       : null
   const head = (
     <div className={`ls-head${props.headSlot === null ? " inline" : ""}`}>
-      <button type="button" className="ls-shellbtn" aria-pressed={shellForward(view)} aria-label={headerButtonLabel(view)} onClick={() => send("headerButton")}>
+      <button ref={shellButton} type="button" className="ls-shellbtn" aria-pressed={shellForward(view)} aria-label={forward ? backLabel(news) : headerButtonLabel(view)} onClick={() => send("headerButton")}>
         <span className="ls-mark" aria-hidden="true">
           <ShellCanvas size="tiny" width={30} height={30} state={props.state} moving={false} />
         </span>
@@ -219,7 +284,33 @@ export function LeadShellFrame(props: Props) {
             )}
           </section>
         )}
-        <div ref={slot} className="ls-cards" hidden={!cardsOn} style={{ maxHeight: cardsMaxHeight(box.h) }} />
+        {view === "shell" && size.w > 0 && (
+          <ShellProgress
+            projects={props.projects}
+            spot={drawingSpot(box, size, fit)}
+            room={{ width: box.w, ...marksRoom(box.h, panelOn ? panelH : cardsOn ? cardsBox.h : 0, headClear) }}
+            max={marksThatFit(box.w)}
+            picked={project}
+            maxH={panelMaxHeight(box.h, headClear)}
+            onPick={setProject}
+            onHeight={setPanelH}
+            onOpen={(spaceId) => {
+              // The panel's Open is the project's messages, whatever tab was last picked there.
+              saveChosenTab({ spaceId, tab: "messages" })
+              goTo(spaceId)
+            }}
+            onCard={props.onCard}
+            actions={{
+              ...props.stepActions,
+              onAskLead: (text) => {
+                setProject(null)
+                send("back")
+                props.stepActions.onAskLead(text)
+              },
+            }}
+          />
+        )}
+        <div ref={slot} className="ls-cards" hidden={!cardsOn} style={{ maxHeight: cardsMaxHeight(box.h), ...(panelOn ? { visibility: "hidden" } : {}) }} />
         {done && !cardsOn && (
           <p className="ls-done" role="status" style={{ animationDuration: `${ALL_ANSWERED_MS}ms` }}>
             All answered.
@@ -228,9 +319,12 @@ export function LeadShellFrame(props: Props) {
         <div className="ls-chat" inert={!chatReachable(view)}>
           {props.children}
         </div>
-        <button type="button" className="ls-back" tabIndex={shellForward(view) ? 0 : -1} onClick={() => send("back")}>
-          Back to chat <kbd aria-hidden="true">Esc</kbd>
+        <button type="button" className="ls-back" aria-label={backLabel(news)} tabIndex={forward ? 0 : -1} onClick={() => send("back")}>
+          Back to chat {backNews.current !== null && <b>{backNews.current}</b>} <kbd>Esc</kbd>
         </button>
+        <p className="visually-hidden" role="status">
+          {newsSpoken(news)}
+        </p>
         {props.headSlot !== null && createPortal(head, props.headSlot)}
       </div>
     </LeadShellContext.Provider>

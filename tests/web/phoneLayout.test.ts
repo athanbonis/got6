@@ -44,6 +44,15 @@ test("tap targets are 44px, Allow and Deny taller, and iOS does not zoom into a 
   expect(phone).toMatch(/\.composer-field \{\s*font-size: 16px !important/)
 })
 
+test("a long second option wraps inside a Decision card on a phone", () => {
+  const narrow = blocks(css).filter(({ head }) => head === "@media (max-width: 559px)").map(({ body }) => body).join("\n")
+  const option = /\.deck-acts \.link\.sec2 \{[^}]*\}/.exec(narrow)?.[0] ?? ""
+  // A fixed height or width kept it on one line, past the card's edge.
+  for (const line of ["flex: 0 1 auto;", "max-width: 100%;", "height: auto;", "min-height: 36px;", "overflow-wrap: anywhere;"]) expect(option).toContain(line)
+  // 36px, and the finger gets 12px more above and below: over 44px.
+  expect(css).toMatch(/\.link::after,[^{]*\{\s*position: absolute;\s*inset: -12px -6px;/)
+})
+
 test("a code block's copy button sits beside the code, 44px, never over it", () => {
   expect(phone).toMatch(/\.code-box \{\s*display: flex/)
   expect(phone).toMatch(/\.code-box > :is\(pre, code\) \{[^}]*min-width: 0/)

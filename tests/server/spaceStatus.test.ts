@@ -6,7 +6,7 @@ import type { GhResult } from "../../src/server/core/gh.js"
 import { canonicalPrUrl, prWords, statusLine, viewOf, type PrView } from "../../src/server/prs/prStatus.js"
 import { openSpaceHomes, type SpaceHomes } from "../../src/server/spaces/spaceHomes.js"
 import { openPrSnapshots, parseSnapshotFile, PR_SNAPSHOT_VERSION, PR_SNAPSHOTS_FILE, serializeSnapshots } from "../../src/server/prs/prSnapshotStore.js"
-import { createSpaceStatus, prLinksOf } from "../../src/server/spaces/spaceStatus.js"
+import { createSpaceStatus, pagePr, prLinksOf } from "../../src/server/spaces/spaceStatus.js"
 import { DONE_FOLD_MS } from "../../src/shared/autoLinks.js"
 import { MAX_TOPIC } from "../../src/shared/spaceAbout.js"
 import { tempDir } from "./tempDir.js"
@@ -431,4 +431,23 @@ test("two spaces listing one PR: only the main-repo space announces it, once; th
   expect(notes).toEqual(["GitHub, shop:\nPR #1 · widgets: jane-doe_acme approved on abc1234"])
   await round()
   expect(notes).toHaveLength(1)
+})
+
+test("the page gets every PR with its title and state, not checked ones too, closed ones left out", async () => {
+  await withAutoPrs(PR1, PR2)
+  const runtime = status()
+  expect(runtime.prs(SPACE).map((pr) => pr.state)).toEqual(["unknown", "unknown"])
+  // Newest first: p0 is PR 2.
+  reply = answer(open({ title: "Fix the\nmenu", isDraft: true }), { ...open({ title: "Old idea" }), state: "CLOSED" })
+  await look(runtime)
+  expect(runtime.prs(SPACE)).toEqual([{ label: expect.any(String), url: PR2, title: "Fix the menu", state: "draft" }])
+})
+
+test("a PR reads as merged, draft, approved or to review", () => {
+  const seen = (extra: object) => pagePr({ label: "#1", url: PR1 }, { state: "open", draft: false, review: "", ...extra } as never)?.state
+  expect(seen({})).toBe("review")
+  expect(seen({ review: "APPROVED" })).toBe("approved")
+  expect(seen({ review: "APPROVED", draft: true })).toBe("draft")
+  expect(seen({ state: "merged", draft: true })).toBe("merged")
+  expect(seen({ state: "closed" })).toBeUndefined()
 })

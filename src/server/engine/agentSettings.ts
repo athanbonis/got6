@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { isAvatarChoice, type AvatarChoice } from "../../shared/avatars.js"
 import { isRecord } from "../../shared/guards.js"
+import { isRole, type Role } from "../../shared/roleModels.js"
 import { readOptional, writeAtomically } from "../core/folders.js"
 
 // Pane ids are reused, so a setting counts only while the agent name still matches.
@@ -26,6 +27,9 @@ export interface AgentSettings {
   // Marked "mine" by the owner: read-only to the lead.
   mine(agent: AgentKey): boolean
   setMine(agent: AgentKey, on: boolean): Promise<void>
+  // The role it started in (its preset line); null: started before presets or by hand (a builder).
+  role(agent: AgentKey): Role | null
+  setRole(agent: AgentKey, role: Role): Promise<void>
   // A new agent in the pane: earlier settings go, the start choices stay.
   started(agent: AgentKey, model: string | null, delegate: boolean, effort?: string | null): Promise<void>
   forget(paneIds: readonly string[]): Promise<void>
@@ -33,7 +37,7 @@ export interface AgentSettings {
   renamed(agent: AgentKey, oldName: string): Promise<void>
 }
 
-type Entry = { paneId: string; name: string; delegate: boolean; model?: string; effort?: string; avatar?: string; mine?: true }
+type Entry = { paneId: string; name: string; delegate: boolean; model?: string; effort?: string; avatar?: string; mine?: true; role?: Role }
 
 export const MAX_AGENT_SETTINGS = 500
 const AGENTS_FILE = "agents.json"
@@ -47,7 +51,8 @@ function isEntry(value: unknown): value is Entry {
     (value.model === undefined || typeof value.model === "string") &&
     (value.effort === undefined || typeof value.effort === "string") &&
     (value.avatar === undefined || typeof value.avatar === "string") &&
-    (value.mine === undefined || value.mine === true)
+    (value.mine === undefined || value.mine === true) &&
+    (value.role === undefined || isRole(value.role))
   )
 }
 
@@ -69,7 +74,7 @@ function matches(entry: Entry, agent: AgentKey): boolean {
 }
 
 function isEmpty(entry: Entry): boolean {
-  return !entry.delegate && entry.model === undefined && entry.effort === undefined && entry.avatar === undefined && entry.mine === undefined
+  return !entry.delegate && entry.model === undefined && entry.effort === undefined && entry.avatar === undefined && entry.mine === undefined && entry.role === undefined
 }
 
 export function createMemoryAgentSettings(persist: (text: string) => Promise<void> = async () => undefined, initial: Entry[] = []): AgentSettings {
@@ -124,6 +129,8 @@ export function createMemoryAgentSettings(persist: (text: string) => Promise<voi
         const { mine: _old, ...rest } = entry
         return on ? { ...rest, mine: true } : rest
       }),
+    role: (agent) => find(agent)?.role ?? null,
+    setRole: (agent, role) => patch(agent, (entry) => ({ ...entry, role })),
     started: (agent, model, delegate, effort = null) =>
       patch(agent, () => ({ paneId: agent.paneId, name: agent.name, delegate, ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) })),
     forget(paneIds) {

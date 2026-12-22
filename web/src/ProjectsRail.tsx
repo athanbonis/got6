@@ -1,4 +1,4 @@
-import { useContext, useState, type CSSProperties } from "react"
+import { useContext, useLayoutEffect, useRef, useState, type CSSProperties } from "react"
 import type { SpaceGroup } from "../../src/shared/spaceGroups.js"
 import type { Space } from "../../src/shared/types.js"
 import { ENGINE_DOWN_TEXT } from "./bannerText.js"
@@ -123,12 +123,19 @@ function GroupHead({ group, index, count, needs, tools }: { group: SpaceGroup; i
   )
 }
 
-export function ProjectsRail({ lines, tools, onOpenSpace, onAdd }: { lines: readonly ProjectLine[]; tools: RailTools; onOpenSpace: (workspaceId: string) => void; onAdd: () => void }) {
+// hidden: the shell view is open. The rail stays mounted, so a half-filled job form, an error and the scroll place are there when it comes back.
+export function ProjectsRail({ hidden, lines, tools, onOpenSpace, onAdd }: { hidden: boolean; lines: readonly ProjectLine[]; tools: RailTools; onOpenSpace: (workspaceId: string) => void; onAdd: () => void }) {
   const [folded, setFolded] = useState(() => readRailFolded(storage()))
   const fold = (next: boolean): void => {
     setFolded(next)
     writeRailFolded(storage(), next)
   }
+  // A hidden box forgets its scroll place.
+  const box = useRef<HTMLElement>(null)
+  const scrolled = useRef(0)
+  useLayoutEffect(() => {
+    if (!hidden && box.current !== null) box.current.scrollTop = scrolled.current
+  }, [hidden])
   const addMenu = useContextMenu(() => ({
     label: "Add",
     items: [
@@ -139,7 +146,7 @@ export function ProjectsRail({ lines, tools, onOpenSpace, onAdd }: { lines: read
   const row = (line: ProjectLine) => <ProjectRow key={line.id} line={line} folded={folded} tools={tools} onOpenSpace={onOpenSpace} />
   const sections = railSections(lines, tools.groups)
   return (
-    <aside className={`lead-rail${folded ? " folded" : ""}`} aria-label="Projects">
+    <aside className={`lead-rail${folded ? " folded" : ""}`} aria-label="Projects" ref={box} hidden={hidden} onScroll={(event) => { if (!hidden) scrolled.current = event.currentTarget.scrollTop }}>
       <div className="lead-rail-h">
         {!folded && (
           <>

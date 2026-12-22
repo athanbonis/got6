@@ -108,6 +108,7 @@ export const FEATURE_SETTINGS: Readonly<Partial<Record<KindFeature, SettingDef>>
   helperCap: { id: "helperCap", name: "Helper cap", note: "The most helpers one agent runs at once.", kind: "number" },
   cacheTtl: { id: "cacheTtl", name: "Cache TTL", note: "How long the conversation stays cached; 1h costs less on long work.", kind: "select" },
   chrome: { id: "claudeInChrome", name: "Claude in Chrome", note: "Lets agents use your browser with your sign-ins.", kind: "switch" },
+  artifacts: { id: "agentArtifacts", name: "claude.ai artifacts", note: "Agents can create and update artifacts in this account; they stay private until you share them. Deleting one asks you first.", kind: "switch" },
 }
 
 const SOURCE_LABELS: Record<SettingSource, string> = { got6: "Got6 default", claude: "Your Claude settings", policy: "Company policy" }

@@ -58,6 +58,12 @@ export const DEVICE_ROUTES: readonly DeviceRule[] = [
   { method: "POST", route: "/api/lead-desk/sets/:id/send", open: false },
   // The lead's own artifacts only: the route refuses every other one for a Lead-only device.
   { method: "GET", route: "/api/artifacts/:id", open: false },
+  // Research first's cards and switch are the lead's own. Changing the default cap stays Full access (fullAccess.ts).
+  { method: "GET", route: "/api/research", open: false },
+  { method: "POST", route: "/api/research/arm", open: false },
+  { method: "POST", route: "/api/research/:id/choice", open: false },
+  { method: "POST", route: "/api/research/:id/stop", open: false },
+  { method: "POST", route: "/api/research/:id/more", open: false },
 ]
 
 export function deviceRule(method: string, route: string | undefined): DeviceRule | null {

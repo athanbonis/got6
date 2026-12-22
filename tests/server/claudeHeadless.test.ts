@@ -50,6 +50,7 @@ test("a recorded turn reads as session, main-conversation text and context, then
     { kind: "session", sessionId: "sess-0001", model: "claude-sonnet-9-9" },
     { kind: "commands", model: "claude-sonnet-9-9", names: [] },
     { kind: "connectors", all: [], own: [] },
+    { kind: "artifactsServer", on: false },
     { kind: "text", text: "Looking at the beds." },
     { kind: "context", inputTokens: 9012, outputTokens: 40 },
     { kind: "toolResults", toolUseIds: ["tool-1"] },

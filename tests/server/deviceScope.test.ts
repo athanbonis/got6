@@ -97,3 +97,9 @@ test("account sign-in and login folders stay on this computer", () => {
   for (const [method, route] of [["GET", "/api/accounts/status"], ["GET", "/api/accounts/:kind/found"], ["POST", "/api/accounts/:kind/found-status"], ["POST", "/api/accounts/:kind/folder"], ["POST", "/api/accounts/:kind/:id/sign-in"], ["POST", "/api/accounts/:kind/:id/browser-sign-in"], ["GET", "/api/accounts/:kind/:id/browser-sign-in"], ["POST", "/api/accounts/:kind/:id/delete-login-data"]] as const) expect(access(method, route), `${method} ${route}`).toBe("none")
   expect(access("GET", "/api/accounts")).toBe("full")
 })
+
+test("Research first works on a lead-only phone; a new default needs Full access", () => {
+  expect(access("GET", "/api/research")).toBe("signed")
+  for (const route of ["arm", ":id/choice", ":id/stop", ":id/more"]) expect(access("POST", `/api/research/${route}`), route).toBe("signed")
+  expect(access("PUT", "/api/research/default")).toBe("full")
+})
