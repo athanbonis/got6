@@ -37,6 +37,18 @@ test("hidden means gone: no box, so no Tab stop and nothing read out", () => {
   expect(read("projectsRail.css")).toMatch(/\.lead-rail\[hidden\] \{\s*display: none;/)
 })
 
+test("a Decision card keeps the width it has beside the rail, open or folded, centred in the wider frame", () => {
+  const rail = read("projectsRail.css")
+  expect(rail).toMatch(/\.with-rail \{\s*--rail-w: 300px;/)
+  expect(rail).toMatch(/\.with-rail:has\(> \.lead-rail\.folded\) \{\s*--rail-w: 52px;/)
+  expect(rail).toMatch(/\.lead-rail \{[^}]*width: var\(--rail-w\);/)
+  // Only while the rail is hidden: a phone has no rail, so its card is untouched.
+  expect(rail).toMatch(/\.with-rail:has\(> \.lead-rail\[hidden\]\) \{\s*--rail-gone: var\(--rail-w\);/)
+  expect(rail.match(/--rail-gone:/g)).toHaveLength(1)
+  const cards = /\n\.ls-cards \{[^}]*\}/.exec(read("leadShell/leadShell.css"))?.[0] ?? ""
+  for (const side of ["left", "right"]) expect(cards).toContain(`${side}: calc(var(--rail-gone, 0px) / 2);`)
+})
+
 test("the Lead page hides the rail without unmounting it, and never on the first-run page", () => {
   expect(read("LeadHomePane.tsx")).toContain("rail ? <ProjectsRail hidden={!first && railHidden(shellView)}")
 })

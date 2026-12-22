@@ -601,7 +601,7 @@
   right: 1px;
 }
 
-/* Decision cards in the shell view: the deck sits in the lower part, above "Back to chat"; the shell scales down above it (shellFit). */
+/* Decision cards in the shell view: the deck sits in the lower part, above "Back to chat"; the shell scales down above it (shellFit). With the projects rail hidden (--rail-gone, projectsRail.css) the card stays as wide as beside it, centred. */
 .deck-box,
 .deck-anchor {
   display: contents;
@@ -609,9 +609,9 @@
 
 .ls-cards {
   position: absolute;
-  right: 0;
+  right: calc(var(--rail-gone, 0px) / 2);
   bottom: 76px;
-  left: 0;
+  left: calc(var(--rail-gone, 0px) / 2);
   z-index: 4;
   overflow-y: auto;
   overscroll-behavior: contain;

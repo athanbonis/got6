@@ -12,7 +12,7 @@
 
 ### Changed
 
-- Shell view on desktop: the projects sidebar is hidden while it is open, as the marks round the drawing show the same projects. The drawing, marks and cards use the full width, and the drawing glides to its new place. Back to chat, Esc or any other way out brings the sidebar back as it was, open or folded, with anything half typed in it.
+- Shell view on desktop: the projects sidebar is hidden while it is open, as the marks round the drawing show the same projects. The drawing and marks use the full width, and the drawing glides to its new place; a Decision card keeps its width, centred. Back to chat, Esc or any other way out brings the sidebar back as it was, open or folded, with anything half typed in it.
 
 ### Removed
 
