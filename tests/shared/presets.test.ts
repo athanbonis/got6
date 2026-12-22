@@ -28,6 +28,10 @@ test("the built-ins come first, an edited one replaces how it came, then the own
   expect(list.map((one) => one.id)).toEqual(["thrifty", "standard", "deep", "night"])
   expect(list[0]?.roles.lead.model).toBe("tiny")
   expect(list.map((one) => one.builtIn)).toEqual([true, true, true, false])
+  // Reset shows only on an edited built-in; one saved back as it came is not edited.
+  expect(list.map((one) => one.edited)).toEqual([true, undefined, undefined, undefined])
+  const same = allPresets(parsePresets({ saved: [{ ...list[1], roles: BUILT.standard }] }), BUILT)
+  expect(same[1]?.edited).toBe(false)
 })
 
 test("a project's own preset wins over the Got6 preset; null is the Got6 one", () => {

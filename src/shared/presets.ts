@@ -18,6 +18,8 @@ export interface Preset {
   what: string
   builtIn: boolean
   roles: Record<Role, PresetPick>
+  // A built-in that differs from how it came (shown in lists only; never stored).
+  edited?: boolean
 }
 
 export interface PresetsState {
@@ -119,7 +121,13 @@ export function parsePresets(raw: unknown): PresetsState {
 
 // Every preset shown: the built-ins (edited or not) in order, then the owner's own.
 export function allPresets(state: PresetsState, builtIns: Record<BuiltInId, Record<Role, PresetPick>>): Preset[] {
-  const own = BUILT_IN_IDS.map((id): Preset => state.saved.find((one) => one.id === id) ?? { id, ...BUILT_IN_TEXT[id], builtIn: true, roles: builtIns[id] })
+  const own = BUILT_IN_IDS.map((id): Preset => {
+    const stock: Preset = { id, ...BUILT_IN_TEXT[id], builtIn: true, roles: builtIns[id] }
+    const saved = state.saved.find((one) => one.id === id)
+    if (!saved) return stock
+    const edited = saved.name !== stock.name || saved.what !== stock.what || ROLES.some((role) => !samePick(saved.roles[role], stock.roles[role]))
+    return { ...saved, edited }
+  })
   return [...own, ...state.saved.filter((one) => !one.builtIn)]
 }
 

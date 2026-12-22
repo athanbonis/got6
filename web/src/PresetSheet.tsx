@@ -11,6 +11,7 @@ import { leadModeLabel } from "./leadModeChoice.js"
 import { loadPlaces, type PlaceView } from "./placeApi.js"
 import { PlacePickerSheet } from "./PlacePickerSheet.js"
 import { createPreset, loadPresets, removePreset, savePreset, switchPreset, type PresetResult, type PresetsView } from "./presetApi.js"
+import { presetCostText } from "./presetCost.js"
 import { changedRoles, footText, movedText, pickLine, pickerStart, someNames, type Labels } from "./presetText.js"
 import "./presets.css"
 
@@ -186,6 +187,7 @@ function PresetSheet({ view, modelsFor, effortsFor, spaces, opener, onChanged, o
   const foot = footText(view.ownPicks, projects)
   const row = (preset: Preset) => {
     const on = preset.id === target?.id
+    const cost = presetCostText(preset, labels)
     return (
       <li key={preset.id}>
         <button type="button" className={`ps-preset${on ? " on" : ""}`} aria-pressed={on} onClick={() => setPicked(preset.id)}>
@@ -196,6 +198,7 @@ function PresetSheet({ view, modelsFor, effortsFor, spaces, opener, onChanged, o
               {preset.id === view.active && <span className="ps-now small">now</span>}
             </span>
             {preset.what !== "" && <span className="muted small">{preset.what}</span>}
+            {cost !== null && <span className="muted small">{cost}</span>}
           </span>
         </button>
         {on && (
@@ -208,7 +211,7 @@ function PresetSheet({ view, modelsFor, effortsFor, spaces, opener, onChanged, o
                 </button>
               )}
               {preset.builtIn ? (
-                <button type="button" className="mp-more" disabled={sending} onClick={() => void run(() => removePreset(preset.id), (result) => setStatus(preset.id === view.active ? movedText(preset.name, result.moved) : `${preset.name} is back to how it came.`))}>
+                preset.edited && <button type="button" className="mp-more" disabled={sending} onClick={() => void run(() => removePreset(preset.id), (result) => setStatus(preset.id === view.active ? movedText(preset.name, result.moved) : `${preset.name} is back to how it came.`))}>
                   Reset
                 </button>
               ) : (
