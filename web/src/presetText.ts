@@ -4,6 +4,7 @@ import { ROLES, type Preset, type PresetPick } from "../../src/shared/presets.js
 import type { Role } from "../../src/shared/roleModels.js"
 import type { Moved } from "./presetApi.js"
 import type { PlaceView } from "./placeApi.js"
+import type { ResearchPage } from "./researchApi.js"
 
 // The preset sheet's texts. Pure.
 
@@ -11,6 +12,8 @@ export interface Labels {
   places: readonly PlaceView[]
   modelsFor: (kind: string) => readonly ModelOption[]
   effortsFor: (kind: string) => readonly ModelOption[]
+  // Research first's settings per preset; absent or null: no research line.
+  research?: ResearchPage | null
 }
 
 // "Opus 5.6 · high"; the place first when it isn't a kind's own login ("OpenRouter · kestrel/coder · high"), "Codex · …" when

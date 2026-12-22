@@ -22,6 +22,7 @@ export const STATE_FILES: readonly StateFile[] = [
   field("limit-waits.json", ["waits"]),
   field("lead-plans.json", ["plans"]),
   field("lead-queue.json", ["tasks"]),
+  field("research.json", ["armed", "budget", "runs"]),
   field("schedule.json", ["jobs", "missed", "followUps"]),
   field("processes.json", ["processes"]),
   field("pr-snapshots.json", ["prs"]),

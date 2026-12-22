@@ -108,6 +108,8 @@ export interface AgentAdapter {
   // The built-in presets' picks on this kind's own login (model ids or aliases, effort ids); the first kind that has them
   // fills the built-ins (server/presets/presetStore.ts). A role left out uses the kind's default.
   presetPicks?: Record<BuiltInId, Partial<Record<Role, { model?: string; effort?: string }>>>
+  // Research first's models (ids or aliases), cheapest that reads well first: the first is the default. Absent: the builder's model.
+  researchModels?: readonly string[]
   // The message text plus attached images' absolute paths, as the agent reads them; absent means no images.
   withImages?: (text: string, paths: readonly string[]) => string
   // Takes pictures apart from the text instead (the engine gets their paths); the text carries no path.
@@ -346,6 +348,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
     {
       label: "Claude",
       setup: { label: "Claude Code", checkId: "claude" },
+      researchModels: ["sonnet", "haiku"],
       presetPicks: {
         thrifty: { lead: { model: "sonnet", effort: "medium" }, builder: { model: "sonnet", effort: "medium" }, reviewer: { model: "sonnet", effort: "low" }, quiet: { model: "haiku", effort: "low" } },
         standard: { lead: { model: "opus", effort: "high" }, builder: { model: "opus", effort: "medium" }, reviewer: { model: "sonnet", effort: "medium" }, quiet: { model: "haiku", effort: "low" } },

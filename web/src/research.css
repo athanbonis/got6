@@ -1,0 +1,130 @@
+/* Research first: the switch, the cap over the box, its sheet and the chat cards (ResearchFirst.tsx). */
+.rf-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rf-dot {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+}
+
+.rf-toggle.on {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+
+.rf-toggle.on .rf-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.rf-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 4px 6px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 13px;
+}
+
+.rf-pill > svg { flex: none; color: var(--accent); }
+.rf-pill-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rf-x { width: 26px; height: 26px; }
+
+.rf-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.rf-row .sw { flex: none; margin-top: 2px; }
+.rf-block { display: block; margin-top: 2px; }
+.rf-note { margin: 6px 0 0; }
+.rf-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.rf-actions .btn { flex: 0 0 auto; min-width: 120px; }
+.rf-actions .link { flex: 0 1 auto; }
+
+.rf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 340px;
+  max-width: calc(100% - 8px);
+  margin: 4px 0 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.rf-card.warn { border-color: var(--warn-text); }
+.rf-card p { margin: 0; }
+.rf-card-head { display: flex; align-items: center; gap: 6px; }
+.rf-card-head > svg { color: var(--accent); }
+.rf-card.warn .rf-card-head > svg { color: var(--warn-text); }
+.rf-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.rf-card-foot { margin-top: -2px; }
+.rf-reading { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.rf-spend {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rf-meter {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.rf-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.rf-meter.full > span { background: var(--warn-text); }
+
+.rf-spin {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: rf-spin 1s linear infinite;
+}
+
+@keyframes rf-spin { to { transform: rotate(360deg); } }
+
+.rf-quiet { margin: 0; padding: 0; list-style: none; }
+.rf-ended { display: flex; flex-direction: column; gap: 4px; }
+
+/* Phones: as wide as the box below it. */
+@media (max-width: 559px), (pointer: coarse) {
+  .lead-home .rf-pill.rf-pill { width: auto; max-width: none; margin: 0 8px 6px; }
+}

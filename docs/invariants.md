@@ -121,6 +121,7 @@ Anything that sends to an agent or changes one takes the shared guard, decides o
 - `server/heldPrompts.test.ts`: "a guard held elsewhere waits for a later tick"
 - Got6's own mid-turn ask to save a notebook (Codex) follows it too: decided on a fresh snapshot under the guard, once a context window, sent only into a running turn with no owner message waiting, and never retried after the engine refuses it. If the usage limit stops the turn before the agent has surely read it, it goes once more, inside the one message that makes the agent go on, never as a message or steer of its own. It is not an owner message. `save_notebook` writes only the caller's own notebook, for the session running now.
 - `server/compactionSave.test.ts`: "once per window", "retry after a refused steer", "session checks"
+- Research first holds the lead's builder start and makes it once: the run is marked in `research.json` before the builder starts, so a second event, a tick, a tap or a restart never starts it twice. The research agent is stopped at its cap or time limit under the guard, after checking on a fresh snapshot it is still that agent; the builder then starts on the notes so far. `server/leadResearch.test.ts`: "over the cap mid-turn: stops it and starts the builder on the partial notes, once"; "asks in Standard; Build now starts the builder once without notes"
 
 ## 10. The lead leaves the owner's agents alone
 

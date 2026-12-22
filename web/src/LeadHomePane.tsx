@@ -28,6 +28,7 @@ import { LeadSpaceChipsContext, messageSpaces } from "./leadSpaceChips.js"
 import { useDone } from "./LeadEvents.js"
 import { createStandAsk } from "./standAsk.js"
 import { LeadShellFrame } from "./leadShell/LeadShellFrame.js"
+import { ResearchPill, ResearchSwitch, researchLines, useResearch } from "./ResearchFirst.js"
 import { leadStatusLine } from "./leadShell/leadShellStatus.js"
 import "./chatBubbles.css"
 import "./today.css"
@@ -245,7 +246,7 @@ export function FirstRun({ props, onSent, greeting }: { props: LeadHomeProps; on
   )
 }
 
-// Nothing sits in Lead's stream: Permissions and Decisions are cards in the deck; what the lead did is on the Activity page.
+// Lead's stream holds only Research first's cards: Permissions and Decisions are cards in the deck; what the lead did is on the Activity page.
 const NO_LINES: readonly ExtraLine[] = []
 
 // Keeps the time Lead was last on screen, and when the tab comes back after a while, finds what arrived meanwhile.
@@ -295,6 +296,7 @@ export function LeadHome(props: LeadHomeProps) {
     if (view.scroll) setNewScroll((count) => count + 1)
   })
   const stand = useStandAsk(props.onSendLead)
+  const research = useResearch()
   // The deck is mounted once, into this box. The box sits in the chat, or in the shell view while cards wait there: one deck, one set of answers.
   const [deckBox] = useState(() => {
     const box = document.createElement("div")
@@ -323,6 +325,7 @@ export function LeadHome(props: LeadHomeProps) {
       )}
       {view &&<HeldJobs view={view} lead={lead} engineUp={props.engineUp} starting={props.starting} onStart={props.onStartLead} onChanged={props.onChanged} />}
       <div className="deck-anchor" />
+      <ResearchPill research={research} />
       {createPortal(<DecisionDeck decisions={decisions} {...(view?.sets === undefined ? {} : { sets: view.sets })} asks={asks} {...(props.caps === undefined ? {} : { caps: props.caps })} onCap={answerCap} context={context} folded={props.typingLong} onCount={setDeckCount} />, deckBox)}
     </>
   )
@@ -335,6 +338,7 @@ export function LeadHome(props: LeadHomeProps) {
   // Narrow boxes hide the text and keep the icon (chatBubbles.css, .stand-btn).
   const standButton = (
     <span className="lead-aside">
+      <ResearchSwitch research={research} />
       <button type="button" className="link small stand-btn" title="Where we stand?" disabled={!props.engineUp} aria-disabled={stand.busy || undefined} onClick={() => void stand.press()}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
         <path d="M2 13h12M4 13V8M8 13V3M12 13V6" />
@@ -343,7 +347,7 @@ export function LeadHome(props: LeadHomeProps) {
       </button>
     </span>
   )
-  const extraLines = NO_LINES
+  const extraLines = useMemo(() => (research.page === null || research.page.runs.length === 0 ? NO_LINES : researchLines(research, props.now)), [research, props.now])
   const doneEntries = useDone()
   const chipSets = useMemo(() => messageSpaces(props.leadMessages, doneEntries, props.spaces, props.deskId), [props.leadMessages, doneEntries, props.spaces, props.deskId])
   const spaceChips = useMemo(() => ({ sets: chipSets, open: props.onOpenSpace }), [chipSets, props.onOpenSpace])

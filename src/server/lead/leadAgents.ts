@@ -61,6 +61,9 @@ export interface StartAgentInput {
   title?: string | null
   // A kept worktree ref (an agent name or refs/got6/kept/<name>): the worktree starts from that saved state.
   fromKept?: string | null
+  // Research first: the task adds a new feature (not a fix, tweak or chore), and a short topic for its notes.
+  newFeature?: boolean
+  topic?: string
 }
 
 type Check<T> = { ok: true; input: T } | { ok: false; error: string }
@@ -92,7 +95,10 @@ export function checkStartAgentInput(args: unknown): Check<StartAgentInput> {
   if (title === undefined) return { ok: false, error: `title: at most ${MAX_NAME_ARG} characters.` }
   const fromKept = shortName(args.from_kept)
   if (fromKept === undefined) return { ok: false, error: "from_kept: a kept ref, like an agent name from an earlier end." }
-  return { ok: true, input: { space, task, name, kind, model, effort, ...(role === null ? {} : { role: role as Role }), ...(title === null ? {} : { title }), ...(fromKept === null ? {} : { fromKept }) } }
+  if (args.new_feature !== undefined && typeof args.new_feature !== "boolean") return { ok: false, error: "new_feature: true or false." }
+  const topic = shortName(args.topic)
+  if (topic === undefined) return { ok: false, error: `topic: at most ${MAX_NAME_ARG} characters.` }
+  return { ok: true, input: { space, task, name, kind, model, effort, ...(role === null ? {} : { role: role as Role }), ...(title === null ? {} : { title }), ...(fromKept === null ? {} : { fromKept }), ...(args.new_feature === true ? { newFeature: true } : {}), ...(topic === null ? {} : { topic }) } }
 }
 
 // The model and effort asked for, as the kind's own ids; refused with the kind's choices when it doesn't have them.
@@ -183,7 +189,8 @@ function errorCode(body: unknown): string {
   return isRecord(body) && typeof body.error === "string" ? body.error : "unknown"
 }
 
-export type LeadAgentResult = { ok: true; text: string } | { ok: false; error: string }
+// started: the agent a start made (start_agent only).
+export type LeadAgentResult = { ok: true; text: string; started?: { paneId: string; name: string } } | { ok: false; error: string }
 
 export interface LeadAgentsDeps {
   // The most agents the lead may have started at once; read at each call. The default when left out.
@@ -298,13 +305,14 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     await deskNote(snapshot, `Started ${name} in ${space.label}.`)
     await deps.note({ workspaceId: space.id, paneId, name }, `${leadName(snapshot)} (lead) started ${name}.`).catch(() => undefined)
     const head = `${freedLine}Started ${name} [${paneId}] in ${space.label} (${runLabel(kind.kind, run)}). ${live.length + 1} of ${cap} agents you started.`
-    if (input.task === "") return { ok: true, text: `${head} Give it a task with send_task.` }
-    if (!deps.sendTask) return { ok: true, text: `${head} The task was not sent; sending is not available here.` }
+    const started = { paneId, name }
+    if (input.task === "") return { ok: true, text: `${head} Give it a task with send_task.`, started }
+    if (!deps.sendTask) return { ok: true, text: `${head} The task was not sent; sending is not available here.`, started }
     // A fresh agent that takes a freed one's slot is pointed to that agent's handoff notes in its first message.
     const notes = freedAgent === null ? null : await deps.handoffNotes?.(freedAgent).catch(() => null)
     const first = freedAgent === null || notes === null || notes === undefined ? input.task : `${input.task}\n\n${handoffPointer(freedAgent.name, notes)}`
     const sent = await deps.sendTask({ agent: paneId, space: null, text: first })
-    return { ok: true, text: sent.ok ? `${head} ${sent.text}` : `${head} The task was not sent: ${sent.error}` }
+    return { ok: true, text: sent.ok ? `${head} ${sent.text}` : `${head} The task was not sent: ${sent.error}`, started }
   }
 
   // Why the lead may not end it (the tab, "mine", busy), or null. On the same fresh snapshot as the end.

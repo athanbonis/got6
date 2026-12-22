@@ -112,7 +112,7 @@ test("at the cap the most idle safe agent is ended, then the new one starts", as
   const { agents, ends, done, started } = setup()
   expect(started()).toHaveLength(LEAD_AGENT_CAP_DEFAULT)
   const result = await agents.start(START, SNAP)
-  expect(result).toEqual({ ok: true, text: expect.stringMatching(/^Ended a1 in payments to free a slot \(idle since 05:00\)\. Started next \[new1\]/) })
+  expect(result).toMatchObject({ ok: true, text: expect.stringMatching(/^Ended a1 in payments to free a slot \(idle since 05:00\)\. Started next \[new1\]/) })
   expect(ends).toEqual([{ paneId: "p1", expectName: "a1", choice: { remove: true, anyway: false } }])
   expect(done[0]).toBe("Ended a1 in payments to free a slot: idle since 05:00.")
   expect(started().map((entry) => entry.paneId)).toEqual(["p2", "p3", "p4", "p5", "p6", "new1"])
@@ -150,7 +150,7 @@ test("status marks the agents a start would free", async () => {
 test("a finished agent is freed at once, before a longer idle one, even idle for a minute", async () => {
   const { agents, ends, done } = setup({ finished: ["p5"], wait: (paneId) => (paneId === "p5" ? { lastAt: NOW - 60_000 } : {}) })
   const result = await agents.start(START, SNAP)
-  expect(result).toEqual({ ok: true, text: expect.stringMatching(/^Ended a5 in payments to free a slot \(finished its task\)\. Started next/) })
+  expect(result).toMatchObject({ ok: true, text: expect.stringMatching(/^Ended a5 in payments to free a slot \(finished its task\)\. Started next/) })
   expect(ends.map((end) => end.paneId)).toEqual(["p5"])
   expect(done[0]).toBe("Ended a5 in payments to free a slot: finished its task.")
 })

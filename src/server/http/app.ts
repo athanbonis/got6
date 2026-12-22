@@ -200,6 +200,10 @@ import type { StyleNotes } from "../settings/styleNotes.js"
 import { inGot6Turn, takesLeadMessage } from "../../shared/agentIdle.js"
 import type { RecordSpace } from "../lead/recordSearch.js"
 import { createLeadDeskRuntime, registerLeadDeskRoutes } from "../lead/leadDeskRoutes.js"
+import type { ResearchStore } from "../lead/researchStore.js"
+import { readResearchNotes, researchModelChoices } from "../lead/researchFiles.js"
+import { registerResearchRoutes } from "../lead/researchRoutes.js"
+import { DEFAULT_BUDGET, presetResearch, type ResearchBudget } from "../../shared/research.js"
 import { registerProofRoute } from "../lead/proofRoute.js"
 import { leadAgentCap, type ManageApi, type RouteCall } from "../lead/leadAgents.js"
 import { accountDefaultFolder, accountNote, accountFolderLabel, accountKinds, accountLoginRun, accountSignIn, accountStatusRun, hasGot6Tools } from "../engine/adapters.js"
@@ -415,6 +419,8 @@ export interface AppDeps {
   spendingNotices?: (snapshot: EngineSnapshot) => string[]
   // The spend cap: pauses an agent at its daily token cap and raises a card on the deck.
   spendCap?: SpendCap
+  // Research first (research.json); without it start_agent starts straight away and the routes say off.
+  research?: ResearchStore
   // Multiple accounts (beta); without it, those routes do not exist.
   accounts?: AccountsStore
   accountsChanged?: () => void
@@ -754,6 +760,40 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             connectors: () => connectorsLine({ lead: { off: deps.connections?.leadOff() ?? null, found: (() => { const lead = deps.leadDesk?.data().paneId ?? null; return lead === null ? null : (deps.connections?.of(lead) ?? null) })() }, kinds: connectionAdapters().map((adapter) => ({ facts: adapter.facts })) }),
           },
           agents: { cap: () => leadAgentCap(deps.got6Settings?.value("leadMaxAgents")), route: ownRoute, startable: () => SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.available?.() !== false), presetPlace: (spaceId, role) => { const pick = deps.presets?.presetFor(spaceId).roles[role]; return pick === undefined || pick.kind === null ? null : { kind: pick.kind, provider: pick.provider } }, endAgent: () => manage?.endAgent ?? notReady, handoffNotes: async (agent) => (await notebooks.where?.(agent.paneId)) ?? null },
+          ...(deps.research
+            ? {
+                research: {
+                  store: deps.research,
+                  setting: (spaceId: string, budget: ResearchBudget) => presetResearch(deps.presets?.presetFor(spaceId).id ?? "standard", undefined, budget),
+                  place: (spaceId: string, asked: string | null) => {
+                    const startable = SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.available?.() !== false)
+                    const pick = deps.presets?.presetFor(spaceId).roles.builder
+                    if (asked !== null) return startable.includes(asked) ? { kind: asked, provider: pick?.kind === asked ? pick.provider : null } : null
+                    if (pick !== undefined && pick.kind !== null) return { kind: pick.kind, provider: pick.provider }
+                    const first = startable[0]
+                    return first === undefined ? null : { kind: first, provider: null }
+                  },
+                  models: (kind: string) => researchModelChoices(adapterFor(kind)),
+                  stop: async (agent: { paneId: string; name: string }) => {
+                    // The guard may be busy for a moment; a few tries before giving up.
+                    for (let tries = 0; tries < 4; tries += 1) {
+                      const ran = await runFreshUnderGuard(guard, poller)(async (fresh) => {
+                        const same = fresh.agents.find((one) => one.paneId === agent.paneId)
+                        if (same === undefined || same.name !== agent.name) return false
+                        await engine.stopRun(agent.paneId)
+                        return true
+                      })
+                      if (ran.ok) return ran.value
+                      await new Promise((done) => setTimeout(done, 250))
+                    }
+                    return false
+                  },
+                  readNotes: readResearchNotes,
+                  changed: () => stateEvents.changed(),
+                  now,
+                },
+              }
+            : {}),
           hasTools: (agent) => hasGot6Tools(agent.agentType),
           done: deps.leadDone,
           ...(deps.leadWakeState ? { wakeState: deps.leadWakeState } : {}),
@@ -1158,6 +1198,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       prAdded: (space) => spaceStatus.soon(space),
     })
     if (pickups) followPickups(deps.replies.events, pickups)
+    // Research first: its agent's spend, notes file and turn ends.
+    if (leadRuntime?.research) {
+      const research = leadRuntime.research
+      deps.replies.events.subscribe((event) => research.event(event))
+    }
     storeEngineReplies(deps.replies.events, { store, findAgent, linked: deps.replies.linked, paneBusy, interim, isLead: isDeskLead, addLeadReaction: (messageId, emoji) => store.addLeadReaction(messageId, emoji), keepQuiet: (agent, text) => isDeskLead(agent) && handovers.awaitsNotebook(agent.paneId) && isNotebookReply(text), transcriptRef: (kind, sessionId, agent) => adapterFor(kind)?.transcriptRef?.(sessionId, deps.accounts?.startedAccount(agent, kind)?.id) ?? "", turnSpaces: leadRuntime ? (paneId) => leadRuntime.takeSpaces(paneId) : undefined, turnChecks: leadRuntime ? (paneId) => leadRuntime.takeChecks(paneId) : undefined, stored: (message) => {
       void autoLinks.replyStored(message)
       void visualGate?.replyStored(message).catch(() => undefined)
@@ -1194,6 +1239,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const viewChanged = createChangeCheck()
   poller.onTick?.(async (snapshot) => {
     deps.spendCap?.sync(snapshot)
+    leadRuntime?.research?.tick()
     if (viewChanged(JSON.stringify([snapshot, deps.permissions?.requests.pending().map((ask) => ask.id) ?? [], deps.spendCap?.cards().map((card) => card.id) ?? []]))) stateEvents.changed()
   })
   // A kind's own login (its plan usage and sign-in note) shows only while the owner uses it.
@@ -1580,6 +1626,18 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       deskId: () => deps.leadDesk?.data().workspaceId ?? null,
     })
   poller.onTick?.((snapshot) => placeSwitches.check(snapshot))
+  registerResearchRoutes(app, {
+    research: () => leadRuntime?.research ?? null,
+    home: () => {
+      const pick = deps.presets?.presetFor(null).roles.builder
+      const kind = pick?.kind ?? SUPPORTED_AGENT_TYPES.find((one) => adapterFor(one)?.available?.() !== false) ?? null
+      return { models: kind === null ? [] : researchModelChoices(adapterFor(kind)), login: (pick?.provider ?? null) === null }
+    },
+    presets: () => {
+      const budget = leadRuntime?.research?.budget() ?? DEFAULT_BUDGET
+      return Object.fromEntries((deps.presets?.all() ?? []).map((preset) => [preset.id, presetResearch(preset.id, undefined, budget)]))
+    },
+  })
   registerHandoverRoutes(app, { poller, withFreshSnapshot, handovers, notebooks, spaceHomes, isMine: (agent) => settings.mine(agent) })
   registerWorkflowRoutes(app, {
     poller,

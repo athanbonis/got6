@@ -12,6 +12,9 @@ import { loadPlaces, type PlaceView } from "./placeApi.js"
 import { PlacePickerSheet } from "./PlacePickerSheet.js"
 import { createPreset, loadPresets, removePreset, savePreset, switchPreset, type PresetResult, type PresetsView } from "./presetApi.js"
 import { presetCostText } from "./presetCost.js"
+import { loadResearch, type ResearchPage } from "./researchApi.js"
+import { modelName } from "./researchView.js"
+import { settingText } from "../../src/shared/research.js"
 import { changedRoles, footText, movedText, pickLine, pickerStart, someNames, type Labels } from "./presetText.js"
 import "./presets.css"
 
@@ -70,6 +73,28 @@ export function PresetChip({ slot, ...props }: PresetSheetProps & { slot: HTMLEl
 
 type Step = { at: "list" } | { at: "role"; preset: Preset; role: Role } | { at: "confirm"; to: Preset } | { at: "new" } | { at: "rename"; preset: Preset }
 
+// What the preset does about Research first; read-only here (shared/research.ts presetResearch).
+function ResearchLine({ preset, from, research }: { preset: Preset; from: Preset | undefined; research: ResearchPage }) {
+  const textOf = (id: string): string | null => {
+    const setting = research.presets[id]
+    return setting === undefined ? null : settingText(setting, modelName(research.models, setting.budget.model ?? research.budget.model), research.login)
+  }
+  const text = textOf(preset.id)
+  if (text === null) return null
+  const was = from === undefined ? null : textOf(from.id)
+  const changed = was !== null && was !== text
+  return (
+    <div className="ps-role">
+      <dt>Research first</dt>
+      <dd>
+        {changed && <span className="ps-was">{was} → </span>}
+        <span className={changed ? "ps-new" : undefined}>{text}</span>
+        <span className="muted small ps-research-note"> Small fixes never.</span>
+      </dd>
+    </div>
+  )
+}
+
 function RoleLines({ preset, from, labels, onRole }: { preset: Preset; from?: Preset; labels: Labels; onRole?: (role: Role) => void }) {
   const changed = from === undefined ? [] : changedRoles(from, preset)
   return (
@@ -91,12 +116,14 @@ function RoleLines({ preset, from, labels, onRole }: { preset: Preset; from?: Pr
           </dd>
         </div>
       ))}
+      {labels.research != null && <ResearchLine preset={preset} from={from} research={labels.research} />}
     </dl>
   )
 }
 
 function PresetSheet({ view, modelsFor, effortsFor, spaces, opener, onChanged, onClose }: PresetSheetProps & { view: PresetsView; opener: React.RefObject<HTMLElement | null>; onChanged: () => void; onClose: () => void }) {
   const [places, setPlaces] = useState<PlaceView[] | null>(null)
+  const [research, setResearch] = useState<ResearchPage | null>(null)
   const [picked, setPicked] = useState(view.active)
   const [step, setStep] = useState<Step>({ at: "list" })
   const [status, setStatus] = useState<string | null>(null)
@@ -104,12 +131,13 @@ function PresetSheet({ view, modelsFor, effortsFor, spaces, opener, onChanged, o
   useEffect(() => {
     let gone = false
     void loadPlaces().then((list) => !gone && setPlaces(list ?? []))
+    void loadResearch().then((page) => !gone && setResearch(page !== null && page.on ? page : null))
     return () => {
       gone = true
     }
   }, [])
   if (places === null) return null
-  const labels: Labels = { places, modelsFor, effortsFor }
+  const labels: Labels = { places, modelsFor, effortsFor, research }
   const now = view.presets.find((one) => one.id === view.active)
   const target = view.presets.find((one) => one.id === picked) ?? now
   const run = async (action: () => Promise<PresetResult>, done: (result: Extract<PresetResult, { ok: true }>) => void): Promise<void> => {

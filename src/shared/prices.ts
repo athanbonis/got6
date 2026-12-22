@@ -46,6 +46,14 @@ export function priceOf(model: string | null | undefined): Price | null {
   return PRICES.find(([family, known]) => family === found[1] && known === version)?.[2] ?? null
 }
 
+// A bare family name ("sonnet", an alias for its newest model): that family's newest price; else as priceOf.
+export function priceOfAlias(model: string | null | undefined): Price | null {
+  const exact = priceOf(model)
+  if (exact !== null || typeof model !== "string") return exact
+  const family = model.trim().toLowerCase()
+  return PRICES.find(([name]) => name === family)?.[2] ?? null
+}
+
 export interface Tokens {
   input: number
   output: number

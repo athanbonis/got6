@@ -879,6 +879,8 @@ export function leadMcpTools(deps: LeadToolDeps): McpTool[] {
           model: { type: "string", description: "Optional model for this task, like haiku or sonnet for small work; else the kind's default. Pick it here: switching later loses the prompt cache." },
           effort: { type: "string", description: "Optional effort level, like low or high; else the kind's default." },
           role: { type: "string", description: "Optional role: builder (the default), reviewer, quiet or lead. When you name no model or effort, the space's choice for that role applies; one you name wins." },
+          new_feature: { type: "boolean", description: "Research first: true when the task adds a new feature, false (the default) for fixes, tweaks and chores. Depending on the preset Got6 then runs a capped research step first, or asks the owner with one tap; the result says which. Then don't start the builder yourself: Got6 starts it from the notes." },
+          topic: { type: "string", description: "Optional, with new_feature: 2 to 4 words for the research notes, like \"saved carts\"." },
         },
         required: ["space"],
       },

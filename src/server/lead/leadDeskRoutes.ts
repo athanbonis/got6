@@ -41,6 +41,7 @@ import { createToneWatch } from "./leadTone.js"
 import { createReplyTraffic, type ReplyTrafficCounts } from "./replyTraffic.js"
 import { agentAsks, createStallWatch, leadNoticeText } from "../agentTools/stallWatch.js"
 import { createLeadAgents, type RouteCall, type ManageApi } from "./leadAgents.js"
+import { createLeadResearch, type LeadResearch, type LeadResearchDeps } from "./leadResearch.js"
 import { waitFacts } from "./leadFreeSlot.js"
 import { deliverHeldJob, removeHeldJob, type JobDelivery, type RemoveHeld } from "./leadJobs.js"
 import { createSendLimiter, SENDS_PER_LEAD, type SendLimiter } from "./leadTasks.js"
@@ -186,6 +187,8 @@ export interface LeadDeskRuntimeDeps {
   atLimit?: (paneId: string) => boolean
   // The lead's held messages kept on disk; without it a restart forgets them.
   queueStore?: LeadQueueStore
+  // Research first before a new feature's builder (leadResearch.ts); without it (or agents) start_agent starts straight away.
+  research?: Omit<LeadResearchDeps, "start" | "sendTask" | "current">
 }
 
 export interface LeadDeskRuntime {
@@ -242,6 +245,8 @@ export interface LeadDeskRuntime {
   answers: AnswerDelivery | null
   // The owner resumed the lead: the send count starts again.
   resumed(): void
+  // Research first; null without its deps or start_agent.
+  research: LeadResearch | null
   // One line in the Done feed; never throws.
   record(entry: NewDoneEntry): Promise<void>
   // The Done feed, newest first.
@@ -405,6 +410,18 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
         waitFacts: (agent) => waitFacts(agent, { messages: deps.messages(), acknowledged: deps.acknowledged(), decisions: desk.data().decisions, pending: deps.pending(), queuedAt: queue.get(agent.paneId)?.at ?? null, answerWaiting: answers?.waiting(agent.paneId) === true }),
         finished: (agent) => taskFinished(deps.messages(), agent.paneId),
         ...(agentRoutes.handoffNotes === undefined ? {} : { handoffNotes: agentRoutes.handoffNotes }),
+      })
+    : null
+  const research = leadAgents && deps.research
+    ? createLeadResearch({
+        ...deps.research,
+        start: (input, snapshot) => leadAgents.start(input, snapshot),
+        sendTask: async (input) => {
+          const paneId = desk.data().paneId
+          const sender = paneId === null ? null : senderFor(paneId)
+          return sender ? sender.sendTask(input) : { ok: false, error: "Sending is not available here." }
+        },
+        current: deps.current,
       })
     : null
 
@@ -574,7 +591,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       queued: sender ? () => queue.list() : undefined,
       started: leadAgents ? () => desk.data().started : undefined,
       agentCap: deps.agents?.cap,
-      startAgent: leadAgents?.start,
+      startAgent: research?.start ?? leadAgents?.start,
       endAgent: leadAgents?.end,
       freeable: leadAgents?.freeable,
       annotate: (id, note) => desk.annotate(id, note),
@@ -844,6 +861,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
     heldFor: (paneId) => queue.get(paneId) !== null || answers?.waiting(paneId) === true || (isLead(paneId) && desk.data().held.length > 0),
     answers,
     resumed: () => limiter.reset(),
+    research,
     record,
     done: () => deps.done?.recent() ?? [],
     replyTraffic: () => replyTraffic.counts(),

@@ -99,7 +99,7 @@ test("a space with no repo starts without a worktree; the start is counted and n
   }
   const { agents, notes, started } = setup(route)
   const done = await agents.start({ space: "PAYMENTS", task: "", name: "helper", kind: null }, SNAP)
-  expect(done).toEqual({ ok: true, text: "Started helper [new1] in payments (codex). 1 of 6 agents you started. Give it a task with send_task." })
+  expect(done).toMatchObject({ ok: true, text: "Started helper [new1] in payments (codex). 1 of 6 agents you started. Give it a task with send_task." })
   expect(calls).toEqual([
     ["POST", "/api/spaces/w1/agents", { name: "helper", kind: "codex", worktree: true }],
     ["POST", "/api/spaces/w1/agents", { name: "helper", kind: "codex", worktree: false }],
@@ -130,7 +130,7 @@ test("a model and effort asked for go to the start route; a bad one starts nothi
   }
   const { agents } = setup(route)
   const done = await agents.start({ space: "payments", task: "", name: "quick", kind: "claude", model: "sonnet", effort: "low" }, SNAP)
-  expect(done).toEqual({ ok: true, text: "Started quick [new1] in payments (claude, claude-sonnet-5-5, effort low). 1 of 6 agents you started. Give it a task with send_task." })
+  expect(done).toMatchObject({ ok: true, text: "Started quick [new1] in payments (claude, claude-sonnet-5-5, effort low). 1 of 6 agents you started. Give it a task with send_task." })
   expect(calls).toEqual([["POST", "/api/spaces/w1/agents", { name: "quick", kind: "claude", worktree: true, model: "claude-sonnet-5-5", effort: "low" }]])
   const bad = await agents.start({ space: "payments", task: "", name: "slow", kind: "claude", model: "nonsense" }, SNAP)
   expect(bad.ok).toBe(false)
