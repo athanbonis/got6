@@ -42,6 +42,8 @@ export interface PlanItem {
   result?: PlanResult
   // The owner changed this step's state (skip, approve): a new set_plan keeps it, for a step with the same text.
   ownerEdited?: boolean
+  // The lead knows this gate step waits on the owner (told, or it was open when the lead set it), so it is never told again.
+  gateTold?: boolean
   // When this step entered the plan; an agent's finish counts only after it.
   at: string
 }
@@ -98,6 +100,7 @@ export function planExtras(raw: Record<string, unknown>): Partial<PlanItem> {
     ...(raw.gate === true ? { gate: true } : {}),
     ...(result === null ? {} : { result }),
     ...(raw.ownerEdited === true ? { ownerEdited: true } : {}),
+    ...(raw.gateTold === true ? { gateTold: true } : {}),
   }
 }
 

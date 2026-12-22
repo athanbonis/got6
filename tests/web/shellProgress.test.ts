@@ -166,6 +166,13 @@ test("a gate step nothing holds back waits on the owner: approve and skip show o
   expect(p?.next).toEqual([{ key: "2:Release", title: "Release", waits: "Merge to main", detail: null }])
 })
 
+test("a gate step whose own agent is at work shows the agent, not the buttons", () => {
+  const spaces = [space("a", { plan: plan(step("Merge to main", "open", { gate: true, agent: "p1" })) })]
+  expect(progress(spaces, [agent("p1", "a", { status: "working" })])[0]?.now).toMatchObject([{ state: "running", gate: false }])
+  expect(progress(spaces, [agent("p1", "a")], [ask("x", "p1")])[0]?.now).toMatchObject([{ state: "ask", gate: false }])
+  expect(progress(spaces, [agent("p1", "a")])[0]?.now).toMatchObject([{ state: "ask", gate: true }])
+})
+
 test("a step's details hold what its row does not already say", () => {
   const spaces = [
     space("a", {

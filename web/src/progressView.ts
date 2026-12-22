@@ -1,4 +1,5 @@
 import { questionOf, isOpenDecision, type Decision } from "../../src/shared/leadDesk.js"
+import { gateUnblocked, planWaitsOn } from "../../src/shared/planGate.js"
 import { planPrUrl, type PlanState, type SpacePlan } from "../../src/shared/leadPlan.js"
 import type { Agent, FinishedJob, PendingFollowUp, PendingPermission, Space } from "../../src/shared/types.js"
 import { formatClock } from "./format.js"
@@ -61,12 +62,10 @@ export interface StepRow {
   needsOk: boolean
 }
 
-const settled = (state: PlanState): boolean => state === "done" || state === "skipped"
-
 // The plan as steps to draw: blocked and needs-OK worked out from `after` and `gate`. Empty without a plan.
 export function stepRows(plan: SpacePlan | undefined): StepRow[] {
   if (plan === undefined) return []
-  const waiting = (item: SpacePlan["items"][number]): string | null => (item.state === "open" ? ((item.after ?? []).find((name) => plan.items.some((other) => other.text === name && !settled(other.state))) ?? null) : null)
+  const waiting = (item: SpacePlan["items"][number]): string | null => planWaitsOn(plan, item)
   const now = plan.items.findIndex((item) => item.state === "open" && waiting(item) === null)
   return plan.items.map((item, index) => {
     const waitingOn = waiting(item)
@@ -81,7 +80,7 @@ export function stepRows(plan: SpacePlan | undefined): StepRow[] {
       result: item.result ? { label: item.result.label, url: item.result.url ?? null } : null,
       branch: item.branch ?? null,
       waitingOn,
-      needsOk: item.gate === true && item.state === "open" && waitingOn === null,
+      needsOk: gateUnblocked(plan, item),
     }
   })
 }

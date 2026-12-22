@@ -113,6 +113,8 @@ export interface StatusInput {
   memory?: StatusMemory
   // Show everything again (and remember it).
   full?: boolean
+  // A space's plan steps that wait on the owner's OK, by text; not shown without it.
+  planGates?: (spaceId: string) => readonly string[]
   // The lead's scheduled jobs; not shown without it. Finished ones are left out.
   jobs?: readonly Pick<Job, "name" | "schedule" | "paused" | "nextRun">[]
   // The snapshot in a restarted lead's first message (ISO): marked with the time, and it is the next call's baseline.
@@ -218,6 +220,7 @@ export function statusText(input: StatusInput): string {
       if (digest?.unchanged(`agent:${agent.paneId}`, line) === true && need === null) quiet.push(`${agent.name} [${agent.paneId}]`)
       else lines.push(line)
     }
+    for (const step of input.planGates?.(space.id) ?? []) needs.push(`plan step "${step}" in ${space.label}: waits for the owner's OK`)
     if (quiet.length > 0) lines.push(`- unchanged: ${quiet.join(", ")}`)
   }
   if (spaces.length === 0) lines.push("No spaces yet.")
@@ -410,6 +413,8 @@ export interface LeadToolDeps {
   scheduledJobs?: (action: unknown, id: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
   // set_plan: replaces the space's plan (an empty list clears it); without it the tool is not offered.
   setPlan?: (space: string, items: PlanInput[]) => void
+  // A space's plan steps that wait on the owner's OK now, by text, for status.
+  planGates?: (snapshot: EngineSnapshot, spaceId: string) => readonly string[]
   // make_theme: saves a draft theme for the owner to preview and apply; without it the tool is not offered.
   makeTheme?: (input: unknown) => Promise<{ ok: true; text: string } | { ok: false; error: string }>
   // note_style: adds one line to the owner's style notes; without it the tool is not offered.
@@ -443,7 +448,7 @@ const refuse = (text: string): ToolOut => ({ text, isError: true })
 export async function leadStatusText(deps: LeadToolDeps, memory: StatusMemory, snapshot: EngineSnapshot, options: { full?: boolean; restartAt?: string; now?: number }): Promise<string> {
   await deps.prepareStatus?.(snapshot).catch(() => undefined)
   const freeable = await deps.freeable?.(snapshot).catch(() => undefined)
-  return statusText({ memory, ...options, snapshot, messages: deps.messages(), acknowledged: deps.acknowledged(), waiting: deps.waiting(), deskWorkspaceId: deps.deskWorkspaceId(), cards: deps.decisions(), mine: deps.mine, leadMessages: deps.leadMessages, queued: deps.queued?.(), started: deps.started?.(), agentCap: deps.agentCap?.(), ...(freeable === undefined ? {} : { freeable }), spaceInfo: deps.spaceInfo, agentInfo: deps.agentInfo, connectors: deps.connectors, accounts: deps.accounts, jobs: deps.jobs?.() })
+  return statusText({ memory, ...options, snapshot, messages: deps.messages(), acknowledged: deps.acknowledged(), waiting: deps.waiting(), deskWorkspaceId: deps.deskWorkspaceId(), cards: deps.decisions(), mine: deps.mine, leadMessages: deps.leadMessages, queued: deps.queued?.(), started: deps.started?.(), agentCap: deps.agentCap?.(), ...(freeable === undefined ? {} : { freeable }), spaceInfo: deps.spaceInfo, agentInfo: deps.agentInfo, connectors: deps.connectors, accounts: deps.accounts, jobs: deps.jobs?.(), planGates: (spaceId) => deps.planGates?.(snapshot, spaceId) ?? [] })
 }
 
 export function leadMcpTools(deps: LeadToolDeps): McpTool[] {

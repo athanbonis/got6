@@ -1,4 +1,6 @@
 import { isOpenDecision, type Decision } from "../../../src/shared/leadDesk.js"
+import { askingPanes } from "../../../src/shared/agentState.js"
+import { waitingGates } from "../../../src/shared/planGate.js"
 import type { Agent, AgentSteps, PendingPermission, Space } from "../../../src/shared/types.js"
 import { doneRows, followUpRows, queuedRows, spaceRepo, stepRows, waitingRows, type DoneRow, type FollowUpRow, type QueuedRow, type StepRow, type WaitingRow } from "../progressView.js"
 import { agentState, isWorkingState, type SpaceRows } from "../shell/shellSpaceRows.js"
@@ -152,6 +154,10 @@ function projectOf(space: Space, mine: readonly Agent[], input: ProgressInput, n
   const byPane = new Map(mine.map((agent) => [agent.paneId, agent]))
   const stateOf = (agent: Agent) => agentState(agent, asking.has(agent.paneId))
   const busy = (agent: Agent): boolean => stateOf(agent) !== "idle"
+  const gates = new Set(plan === undefined ? [] : waitingGates(plan, (paneId) => {
+    const agent = byPane.get(paneId)
+    return agent !== undefined && busy(agent)
+  }))
   const now: NowPart[] = []
   const next: NextPart[] = []
   const done: DonePart[] = []
@@ -178,7 +184,7 @@ function projectOf(space: Space, mine: readonly Agent[], input: ProgressInput, n
       now.push({ key: row.key, title: row.text, who, state: waiting ? "ask" : "running", line, bar: waiting ? null : barOf(agent), gate: false, detail: stepDetail(row, line), steps: checklistSteps(agent) })
       return
     }
-    if (row.needsOk) {
+    if (item !== undefined && gates.has(item)) {
       const line = row.why ?? "Needs your OK"
       now.push({ key: row.key, title: row.text, who, state: "ask", line, bar: null, gate: true, detail: stepDetail(row, line), steps: null })
       return
@@ -221,9 +227,7 @@ function projectOf(space: Space, mine: readonly Agent[], input: ProgressInput, n
 // Every project with an agent, a plan, a follow-up or work done today (not the desk's own), in the Spaces rows' order, then the rest in space order.
 export function projectProgress(input: ProgressInput): ProjectProgress[] {
   const cards = cardsBySpace(input)
-  const askPanes = new Set(input.asks.map((ask) => ask.paneId))
-  const openDecisions = input.decisions.filter(isOpenDecision)
-  for (const decision of openDecisions) if (decision.about.paneId !== null) askPanes.add(decision.about.paneId)
+  const askPanes = askingPanes(input.asks, input.decisions)
   const needsBy = new Map(input.rows.rows.map((row) => [row.id, row.needs]))
   const rank = new Map(input.rows.rows.map((row, index) => [row.id, index]))
   const out: ProjectProgress[] = []

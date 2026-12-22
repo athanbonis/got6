@@ -1,11 +1,11 @@
 import type { Decision } from "../../../src/shared/leadDesk.js"
+import { agentState, askingPanes, type AgentState } from "../../../src/shared/agentState.js"
 import type { Agent, AgentHelper, PendingPermission, Space } from "../../../src/shared/types.js"
-import { isWorking } from "../agentActivity.js"
 import { ringOf } from "../progress.js"
 
 // What the Shell's spaces view says besides its layers: per space, its agents and who needs the owner. Pure.
 
-export type AgentState = "working" | "coordinating" | "waiting" | "idle"
+export { agentState, type AgentState }
 
 export interface AgentFacts {
   paneId: string
@@ -39,13 +39,6 @@ export function stateText(state: AgentState, queued: number, helpers: number): s
 // The header, the row notes, the layer labels, the shell's busy state and its screen-reader line all count with this.
 export function isWorkingState(state: AgentState): boolean {
   return state === "working" || state === "coordinating"
-}
-
-export function agentState(agent: Pick<Agent, "status" | "leadQueued"> & { subagents?: readonly unknown[] }, needsOwner: boolean): AgentState {
-  if (needsOwner || agent.status === "blocked") return "waiting"
-  if (agent.leadQueued) return "coordinating"
-  if (isWorking(agent)) return "working"
-  return "idle"
 }
 
 // One short line for a space's topic: pieces split on " · ", the long ones (a repo name) dropped, about 26 characters in all.
@@ -111,11 +104,10 @@ function rowText(agents: readonly AgentFacts[], needs: boolean): string {
 
 // Every space with agents (not the desk, the lead or gone agents), with every agent. Spaces that need the owner first, then those at work, else their own order, so rows move only when a state changes.
 export function spaceRows(input: SpacesInput): SpaceRows {
-  const askPanes = new Set(input.asks.map((ask) => ask.paneId))
+  const asking = askingPanes(input.asks, input.decisions)
   const open = input.decisions.filter(isOpen)
-  const decisionPanes = new Set(open.flatMap((decision) => (decision.about.paneId === null ? [] : [decision.about.paneId])))
   const decisionSpaces = new Set(open.flatMap((decision) => (decision.about.workspaceId === null ? [] : [decision.about.workspaceId])))
-  const asksOwner = (agent: Agent): boolean => askPanes.has(agent.paneId) || decisionPanes.has(agent.paneId)
+  const asksOwner = (agent: Agent): boolean => asking.has(agent.paneId)
   const factsOf = (agent: Agent): AgentFacts => {
     const state = agentState(agent, asksOwner(agent))
     const helpers = agent.subagents.length

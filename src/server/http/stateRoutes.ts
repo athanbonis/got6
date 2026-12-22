@@ -30,6 +30,7 @@ import type { SubagentTracker } from "../engine/subagents.js"
 import type { UsageTracker } from "../usage/usage.js"
 import { agentRepos } from "../worktrees/extraWorktrees.js"
 import type { WorktreeRecords } from "../worktrees/worktreeRecords.js"
+import { withLeadQueued } from "../lead/leadQueue.js"
 
 const PROFILE_BODY_LIMIT = 4096
 const READ_STATE_BODY_LIMIT = 64 * 1024
@@ -99,11 +100,6 @@ export function withLeadDesk<S extends { id: string }, A extends { workspaceId: 
 export function folderAgentRepos(record: FolderAgentRecord | null): Pick<Agent, "extraWorktrees"> {
   if (record === null || record.worktrees.length === 0) return {}
   return { extraWorktrees: record.worktrees.map((made) => ({ repo: made.repo, folder: made.folder, branch: made.branch, reused: false })) }
-}
-
-// The lead's message waiting for the agent, shown in its chat until sent; only for the same session.
-export function withLeadQueued<A extends { paneId: string; sessionId: string | null }>(agent: A, queued: { text: string; at: string; sessionId: string | null } | null): A & { leadQueued?: { text: string; at: string } } {
-  return queued === null || queued.sessionId !== agent.sessionId ? agent : { ...agent, leadQueued: { text: queued.text, at: queued.at } }
 }
 
 const PREVIEW = 120

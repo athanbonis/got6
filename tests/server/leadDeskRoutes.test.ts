@@ -1296,6 +1296,60 @@ test("plan actions: the owner approves and skips steps; the lead is told one lin
   expect((await call("POST", "/api/lead-desk/plan/zzz/skip", { text: "CI" })).statusCode).toBe(404)
 })
 
+const GATE_LINE = '"merge" in alpha\'s plan now waits on the owner\'s OK (Approve or Not now in the project panel).'
+const gateTold = () => engine.prompts.filter(([, text]) => text.includes(GATE_LINE))
+const statusNeeds = async (token: string): Promise<string> => ((await callTool(token, "status", {})).content[0].text as string).split("\n").find((line) => line.startsWith("Needs the owner:")) ?? ""
+// A finish counts only when later than the step's start, by the millisecond.
+const finishAlpha = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  await store.add({ kind: "reply", ...messageSource(sampleSnapshot().agents[0]!), text: "Built.\n\nDigest:\nstatus: done\nPR: none\ntests: ok\nchanged: the build\nopen question: none", transcriptPath: "" })
+}
+
+test("a gate step that opens is told to the lead once and listed in status until answered", async () => {
+  const token = leadToken(await startLead())
+  const items = [{ text: "build", agent: "alpha" }, { text: "merge", gate: true, after: ["build"] }]
+  await callTool(token, "set_plan", { space: "alpha", items })
+  await poller.tick()
+  expect(await statusNeeds(token)).not.toContain("merge")
+  await finishAlpha()
+  await poller.tick()
+  await poller.tick()
+  expect(gateTold()).toHaveLength(1)
+  expect(await statusNeeds(token)).toContain('plan step "merge" in alpha: waits for the owner\'s OK')
+  await callTool(token, "set_plan", { space: "alpha", items })
+  await poller.tick()
+  expect(gateTold()).toHaveLength(1)
+  expect((await call("POST", "/api/lead-desk/plan/w1/approve", { text: "merge" })).statusCode).toBe(200)
+  expect(await statusNeeds(token)).not.toContain("merge")
+})
+
+test("a gate step open when the lead sets the plan wakes nobody; status shows it", async () => {
+  const token = leadToken(await startLead())
+  await callTool(token, "set_plan", { space: "alpha", items: [{ text: "merge", gate: true }] })
+  await poller.tick()
+  await poller.tick()
+  expect(engine.prompts).toEqual([])
+  expect(await statusNeeds(token)).toContain('plan step "merge" in alpha')
+  // Its own agent at work: not the owner's yet, as in the panel.
+  await callTool(token, "set_plan", { space: "alpha", items: [{ text: "merge", gate: true, agent: "beta" }] })
+  await blockBeta()
+  expect(await statusNeeds(token)).not.toContain("merge")
+})
+
+test("a gate step that opens while the lead is paused is told after the resume", async () => {
+  const token = leadToken(await startLead())
+  await callTool(token, "set_plan", { space: "alpha", items: [{ text: "build", agent: "alpha" }, { text: "merge", gate: true, after: ["build"] }] })
+  await call("PUT", "/api/lead-desk/paused", { paused: true })
+  await finishAlpha()
+  await poller.tick()
+  await poller.tick()
+  expect(gateTold()).toHaveLength(0)
+  await call("PUT", "/api/lead-desk/paused", { paused: false })
+  await poller.tick()
+  await poller.tick()
+  expect(gateTold()).toHaveLength(1)
+})
+
 test("scheduler: the lead sets a follow-up with a tool; it shows in the list and cancels like a job", async () => {
   const paneId = await startLead()
   const token = leadToken(paneId)

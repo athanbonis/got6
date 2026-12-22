@@ -30,9 +30,10 @@ import { applyCardAction, type CardActionSetters } from "../spaces/cardActionApp
 import { cardActionLabel, type CardAction } from "../../shared/cardActions.js"
 import { createAnswerDelivery, fateDelivery, type AnswerDelivery } from "./leadAnswers.js"
 import { isOpenSet, leadSetText, type CardSet, type SetRecipient } from "../../shared/cardSets.js"
+import { agentState, askingPanes } from "../../shared/agentState.js"
 import type { LeadPlans } from "./leadPlans.js"
-import { isPlanAction, planActionLine } from "./planActions.js"
-import { createLeadQueue, type QueuedTask, type LeadQueueStore } from "./leadQueue.js"
+import { isPlanAction, planActionLine, planGateLine } from "./planActions.js"
+import { createLeadQueue, withLeadQueued, type QueuedTask, type LeadQueueStore } from "./leadQueue.js"
 import { createLeadSender, type LeadSender } from "./leadSend.js"
 import { taskFinished } from "./unfinishedTasks.js"
 import { createLeadWake, type WakeState } from "./leadWake.js"
@@ -159,7 +160,9 @@ export interface LeadDeskRuntimeDeps {
   // The lead's follow_up_job tool: saves the follow-up; without it the tool is not offered.
   followUp?: { create: (input: FollowUpInput) => { ok: true; followUp: FollowUp } | { ok: false; error: string } }
   // The lead's plans per space (set_plan); without it the tool is not offered.
-  plans?: Pick<LeadPlans, "set">
+  plans?: Pick<LeadPlans, "set" | "gates" | "takeGates">
+  // The agent's running helpers, as the page shows them; they count as its work.
+  helpersOf?: (agent: SnapshotAgent) => readonly unknown[]
   // The lead's make_theme tool: saves a draft theme; without it the tool is not offered.
   themes?: CustomThemes
   // The lead's note_style tool and the style notes in its role text; without it neither is used.
@@ -288,6 +291,13 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
   void readNotes()
   const reminder = createLeadReminder(() => toneReminder(deps.leadMode?.(), notesNow))
   const isLead = (paneId: string): boolean => desk.data().paneId === paneId
+  // Whether an agent of the space is at work or waits on the owner, by the project panel's own rule.
+  const busyIn = (snapshot: EngineSnapshot | null, workspaceId: string) => (paneId: string): boolean => {
+    const agent = snapshot?.agents.find((one) => one.paneId === paneId && one.workspaceId === workspaceId)
+    if (!agent) return false
+    const asking = askingPanes(deps.pending(), desk.data().decisions)
+    return agentState({ status: agent.status, subagents: deps.helpersOf?.(agent) ?? [], leadQueued: withLeadQueued(agent, queue.get(paneId)).leadQueued }, asking.has(paneId)) !== "idle"
+  }
   const sends = deps.sends
   // One count for the lead across its runs, kept in memory. Its runaway guard pauses the lead and puts a Blocking card up, once.
   const counts = createSendLimiter(deps.sends?.now)
@@ -609,7 +619,8 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
       accounts: deps.status?.accounts,
       bugReports: deps.bugReports,
       scheduleJob: deps.schedule ? scheduleFor(paneId, deps.schedule.create) : undefined,
-      setPlan: deps.plans ? (space, items) => deps.plans?.set(space, items) : undefined,
+      setPlan: deps.plans ? (space, items) => deps.plans?.set(space, items, busyIn(deps.current(), space)) : undefined,
+      planGates: deps.plans ? (snapshot, space) => deps.plans?.gates(space, busyIn(snapshot, space)).map((step) => step.text) ?? [] : undefined,
       followUpJob: deps.followUp ? followUpFor(paneId, deps.followUp.create) : undefined,
       jobs: deps.schedule?.jobs,
       scheduledJobs: deps.schedule?.manage ? scheduledJobsFor(deps.schedule.manage) : undefined,
@@ -844,6 +855,13 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
         const state = lead.paneId === null || !snapshot.agents.some((agent) => agent.paneId === lead.paneId) ? "off" : lead.paused ? "paused" : "running"
         const note = tone.check(deps.leadMode?.(), state)
         if (note !== null) wake.notice(note)
+      }
+      // A plan step that became the owner's to answer, once. Not while the lead is paused or off: it stays untold until then.
+      if (deps.plans && wake && lead.paneId !== null && !lead.paused) {
+        for (const space of snapshot.spaces) {
+          if (space.id === lead.workspaceId) continue
+          for (const step of deps.plans.takeGates(space.id, busyIn(snapshot, space.id))) wake.notice(planGateLine(step, space.label))
+        }
       }
       await wake?.check(snapshot)
       await leadAgents?.prune(snapshot)

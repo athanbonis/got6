@@ -803,6 +803,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           ...(deps.leadWakeState ? { wakeState: deps.leadWakeState } : {}),
           ...(deps.leadQueue ? { queueStore: deps.leadQueue } : {}),
           plans: leadPlans,
+          helpersOf: (agent: SnapshotAgent) => subagents.running(agent.paneId, agent.sessionId, Date.now()),
           atLimit: (paneId: string) => limitWaits.has(paneId),
           ...(deps.updates ? { restart: (paneId: string, force: boolean) => updates?.restartWhenIdle({ except: paneId, force, waitMs: deps.restartWaitMs ?? RESTART_WAIT_MS }) ?? Promise.resolve({ ok: false, error: "not_supported" } as const) } : {}),
           ...(scheduler ? { schedule: { create: (raw: unknown) => scheduler.create(raw, "lead"), jobs: () => scheduler.view().jobs, manage: { view: () => scheduler.view(), setPaused: (id: string, paused: boolean) => scheduler.setPaused(id, paused), remove: (id: string) => scheduler.remove(id) } }, followUp: { create: (input: FollowUpInput) => scheduler.createFollowUp(input) } } : {}),
