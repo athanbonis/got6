@@ -28,11 +28,13 @@ export interface PlacePickerProps {
   onClose: () => void
   // Shown under the sheet's foot, for the mode.
   foot?: ReactNode
+  // The start model's name, for one the kind's list doesn't have.
+  startLabel?: string | null
 }
 
-function Chip({ label, on, off, onClick }: { label: string; on: boolean; off?: string | null; onClick: () => void }) {
+function Chip({ label, on, off, missing = false, onClick }: { label: string; on: boolean; off?: string | null; missing?: boolean; onClick: () => void }) {
   return (
-    <button type="button" className={`mp-chip${on ? " on" : ""}${off ? " off" : ""}`} aria-pressed={on} onClick={onClick}>
+    <button type="button" className={`mp-chip${on ? " on" : ""}${off ? " off" : ""}${missing ? " missing" : ""}`} aria-pressed={on} onClick={onClick}>
       <span>{label}</span>
       {off && <small>{off}</small>}
     </button>
@@ -41,7 +43,7 @@ function Chip({ label, on, off, onClick }: { label: string; on: boolean; off?: s
 
 const placeOf = (places: readonly PlaceView[], pick: PlacePick): PlaceView | undefined => places.find((place) => samePlace(place, pick))
 
-export function PlacePickerSheet({ mode, title, places, start, initial, modelsFor, effortsFor, busy = false, status, onApply, onFix, onClose, foot }: PlacePickerProps) {
+export function PlacePickerSheet({ mode, title, places, start, initial, modelsFor, effortsFor, busy = false, status, onApply, onFix, onClose, foot, startLabel = null }: PlacePickerProps) {
   const opener = useRef<HTMLElement>(null)
   const [pick, setPick] = useState<PlacePick>(initial ?? start)
   const [blocked, setBlocked] = useState<PlaceView | null>(null)
@@ -66,7 +68,7 @@ export function PlacePickerSheet({ mode, title, places, start, initial, modelsFo
 
   const step = mode === "agent" || mode === "lead" ? pickStep(start, pick) : "same"
   const liveList = live !== null && live !== "failed" && live.provider === provider ? live.models : null
-  const rows = place === undefined ? [] : modelRows(place, modelsFor(pick.kind), liveList, search, showAll, [pick.model, start.model])
+  const rows = place === undefined ? [] : modelRows(place, modelsFor(pick.kind), liveList, search, showAll, [pick.model, ...(samePlace(start, pick) ? [start.model] : [])], startLabel !== null && start.model !== null ? new Map([[start.model, startLabel]]) : undefined)
   const efforts = effortsFor(pick.kind)
 
   const choosePlace = (next: PlaceView): void => {
@@ -96,7 +98,7 @@ export function PlacePickerSheet({ mode, title, places, start, initial, modelsFo
           <h3 className="mp-label">Where it runs</h3>
           <div className="mp-chips">
             {places.map((entry) => (
-              <Chip key={entry.key} label={entry.label} on={place?.key === entry.key} off={placeBadge(entry)} onClick={() => choosePlace(entry)} />
+              <Chip key={entry.key} label={entry.label} on={place?.key === entry.key} off={placeBadge(entry)} missing={entry.state === "not-installed"} onClick={() => choosePlace(entry)} />
             ))}
           </div>
           {place && <p className="mp-detail muted small">{place.detail}</p>}

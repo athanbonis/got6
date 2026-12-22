@@ -748,6 +748,11 @@ export function startKinds(): string[] {
   })
 }
 
+// Kinds that could start agents here once installed, in order; the picker shows the missing ones as not installed.
+export function knownKinds(): string[] {
+  return SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.headless !== undefined)
+}
+
 // What each kind can do, for the Settings page; every supported kind, installed or not.
 export function kindFacts(): Record<string, KindFacts> {
   return Object.fromEntries(SUPPORTED_AGENT_TYPES.flatMap((kind) => {

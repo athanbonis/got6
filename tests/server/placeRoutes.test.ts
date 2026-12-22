@@ -5,6 +5,7 @@ import type { GitRunner } from "../../src/server/core/git.js"
 import { createMemoryAgentSettings, type AgentSettings } from "../../src/server/engine/agentSettings.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import { createPoller, type Poller } from "../../src/server/engine/poller.js"
+import { placesView } from "../../src/server/engine/placeRoutes.js"
 import { TAKEOVER_LINE } from "../../src/server/handover/handoverText.js"
 import { memoryNotebooks } from "../../src/server/handover/notebooks.js"
 import { buildApp } from "../../src/server/http/app.js"
@@ -100,6 +101,17 @@ test("the places: each kind's login, then each provider on the kind that takes o
     ["claude:custom", expect.any(String), "off", "kind"],
   ])
   expect(res.body).not.toContain("sk-test")
+})
+
+test("a kind that isn't installed shows last as not installed, and can't be switched to", async () => {
+  const places = await placesView({ kinds: () => ["claude"], allKinds: () => ["claude", "codex", "kimi"], loginWorks: async () => true })
+  expect(places.map((place) => [place.key, place.state])).toEqual([
+    ["claude", "ready"],
+    ["codex", "not-installed"],
+    ["kimi", "not-installed"],
+  ])
+  expect(places[1]?.detail).toMatch(/^Needs .+ on this computer$/)
+  expect((await placesView({ kinds: () => ["claude"], loginWorks: async () => true })).map((place) => place.key)).toEqual(["claude"])
 })
 
 test("Bedrock is hidden until tested: not a place to switch to, but an agent pinned to it keeps it and can change its model", async () => {
@@ -201,7 +213,7 @@ test("the lead's tools cannot use it; bad picks are refused", async () => {
 test("an agent's place now: its pick, a queued switch, and whether it is mid-turn", async () => {
   await settings.setModel(ALPHA, "claude-sonnet-5-5")
   const alpha = await app.inject({ method: "GET", url: `/api/agents/${encodeURIComponent("w1:p1")}/place`, headers: COOKIE })
-  expect(alpha.json()).toEqual({ current: { kind: "claude", provider: null, model: "claude-sonnet-5-5", effort: null }, queued: null, lead: false, busy: false })
+  expect(alpha.json()).toEqual({ current: { kind: "claude", provider: null, model: "claude-sonnet-5-5", effort: null }, modelLabel: "Sonnet 5.5", queued: null, lead: false, busy: false })
   await put(BETA, { kind: "codex", when: "after-turn" })
   const beta = await app.inject({ method: "GET", url: `/api/agents/${encodeURIComponent("w1:p2")}/place`, headers: COOKIE })
   expect(beta.json()).toMatchObject({ queued: { kind: "codex" }, busy: true })

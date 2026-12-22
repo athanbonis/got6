@@ -49,6 +49,8 @@ export interface PlaceDeps {
   }
   // Kinds a new agent can start as, in order.
   kinds: () => readonly string[]
+  // Every kind that could run here once installed; the ones kinds() lacks show as not installed. Absent: none shown.
+  allKinds?: () => readonly string[]
   // false only when the kind's own login is known to be missing.
   loginWorks: (kind: string) => Promise<boolean | null>
   isLead: (agent: SnapshotAgent) => boolean
@@ -56,7 +58,7 @@ export interface PlaceDeps {
   leadPicked?: (pick: PlacePick) => Promise<void>
 }
 
-export type PlaceState = "ready" | "signed-out" | "off" | "not-set-up"
+export type PlaceState = "ready" | "signed-out" | "off" | "not-set-up" | "not-installed"
 
 export interface PlaceView extends Place {
   key: string
@@ -81,7 +83,8 @@ export function kindPlaceLabel(kind: string): string {
 }
 
 // Every place on this computer, ready or not: each installed kind's own login, then each provider entry on each kind that takes one.
-export async function placesView(deps: Pick<PlaceDeps, "providers" | "kinds" | "loginWorks">): Promise<PlaceView[]> {
+// A kind that isn't installed shows last, so it is never a mystery; it can't be picked.
+export async function placesView(deps: Pick<PlaceDeps, "providers" | "kinds" | "loginWorks" | "allKinds">): Promise<PlaceView[]> {
   const own = await Promise.all(
     deps.kinds().map(async (kind): Promise<PlaceView> => {
       const adapter = adapterFor(kind)
@@ -111,7 +114,12 @@ export async function placesView(deps: Pick<PlaceDeps, "providers" | "kinds" | "
       }
     }),
   )
-  return [...own, ...via]
+  const installed = new Set(deps.kinds())
+  const missing = (deps.allKinds?.() ?? []).filter((kind) => !installed.has(kind)).map((kind): PlaceView => {
+    const label = adapterFor(kind)?.label ?? kind
+    return { key: kind, kind, provider: null, label: kindPlaceLabel(kind), chip: label, detail: `Needs ${runnerOf(kind)} on this computer`, state: "not-installed", models: "kind" }
+  })
+  return [...own, ...via, ...missing]
 }
 
 export interface PlaceSwitchView {
@@ -121,6 +129,8 @@ export interface PlaceSwitchView {
 
 export interface AgentPlaceView {
   current: PlacePick
+  // The current model's name when the kind's list may not have it (an older model it is pinned to); null: none or unknown.
+  modelLabel: string | null
   queued: PlacePick | null
   lead: boolean
   busy: boolean
@@ -165,6 +175,7 @@ export function createPlaceSwitches(deps: PlaceDeps): PlaceSwitches {
     if (view === undefined) return `${labelOf(place)} can't run agents here.`
     if (view.state === "ready") return null
     if (view.state === "signed-out") return `${view.label} isn't signed in.`
+    if (view.state === "not-installed") return `${view.label} isn't installed.`
     return `${view.label} isn't set up yet.`
   }
 
@@ -271,7 +282,9 @@ export function createPlaceSwitches(deps: PlaceDeps): PlaceSwitches {
         const snapshot = await deps.poller.tick()
         const agent = snapshot?.agents.find((candidate) => candidate.paneId === paneId)
         if (!agent) return reply.code(404).send({ error: "not_found" })
-        return reply.send({ current: currentOf(agent), queued: queue.get(paneId)?.pick ?? null, lead: deps.isLead(agent), busy: !deps.isIdle(agent) } satisfies AgentPlaceView)
+        const current = currentOf(agent)
+        const modelLabel = current.provider === null && current.model !== null ? (modelOption(current.kind, current.model)?.label ?? null) : null
+        return reply.send({ current, modelLabel, queued: queue.get(paneId)?.pick ?? null, lead: deps.isLead(agent), busy: !deps.isIdle(agent) } satisfies AgentPlaceView)
       })
 
       // body: {expectName, kind, provider, model, effort, when?: "now" | "after-turn"}. The owner's own (never the lead's tools,

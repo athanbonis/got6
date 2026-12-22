@@ -104,6 +104,12 @@
   margin-left: -1px;
 }
 
+/* Above its neighbours, so the next segment's border never covers its right edge. */
+.mp-seg .mp-chip.on {
+  position: relative;
+  z-index: 1;
+}
+
 .mp-seg .mp-chip:first-child {
   border-radius: 10px 0 0 10px;
 }
@@ -160,7 +166,7 @@
 }
 
 .mp-model-name {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -169,6 +175,17 @@
 
 .mp-model-note {
   flex: none;
+  margin-left: auto;
+  padding-left: 8px;
+}
+
+/* Wide sheets: the note stays next to the model's name, not at the far edge. */
+.mp-models {
+  max-width: 520px;
+}
+
+.mp-chip.missing {
+  opacity: 0.55;
 }
 
 .mp-foot {

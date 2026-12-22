@@ -138,6 +138,7 @@ export function AgentPlaceSheet({ agent, modelsFor, effortsFor, preset, onFix, o
       onApply={apply}
       {...(onFix ? { onFix } : {})}
       onClose={onClose}
+      startLabel={now.modelLabel ?? null}
       foot={<p className="muted small mp-foot">{now.busy ? `${agent.name} is working. The switch happens when this turn ends; nothing is cut off.` : "Tap a model or effort: it switches from the next message, same session."}</p>}
     />
   )

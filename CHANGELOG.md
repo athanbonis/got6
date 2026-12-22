@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Model picker: the picked effort shows a full outline, first and last segments too.
+- Model picker: an agent or the lead on a model the list no longer shows (an older one it was started on) now shows that model, marked as picked. The "its own pick" and "now" notes stay close to the model's name on wide screens.
+- Model picker: an agent that isn't installed now shows under "Where it runs", dimmed and marked "Not installed", instead of being left out. Tapping it points to Setup.
+- Phone: opening the + menu in the lead's chat puts its tools on their own row above the text, so the message field keeps its width and nothing wraps.
+
 ## v0.18.0
 
 ### New

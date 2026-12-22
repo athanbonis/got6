@@ -1002,7 +1002,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
         {helpOpen && <ShortcutHelp onClose={closeHelp} />}
         <ManageDialogs
           manage={manage}
-          onFixPlace={(place) => (place.state === "signed-out" ? setManage({ kind: "setup" }) : (setManage(null), openSettings("agents")))}
+          onFixPlace={(place) => (place.state === "signed-out" || place.state === "not-installed" ? setManage({ kind: "setup" }) : (setManage(null), openSettings("agents")))}
           spaces={spaces}
           agents={agents}
           messages={messages}

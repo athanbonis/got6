@@ -4,7 +4,7 @@ import type { PlacePick, SwitchDone } from "../../src/shared/place.js"
 
 // The model picker's calls: where agents can run, where one runs now, OpenRouter's live list, and the switch.
 
-export type PlaceState = "ready" | "signed-out" | "off" | "not-set-up"
+export type PlaceState = "ready" | "signed-out" | "off" | "not-set-up" | "not-installed"
 
 export interface PlaceView {
   key: string
@@ -21,6 +21,8 @@ export interface PlaceView {
 
 export interface AgentPlace {
   current: PlacePick
+  // The current model's name, for one the kind's list may not have; absent from an older server.
+  modelLabel?: string | null
   queued: PlacePick | null
   lead: boolean
   busy: boolean

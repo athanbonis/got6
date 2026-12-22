@@ -93,7 +93,7 @@ import type { PostedBook } from "../prs/postedComments.js"
 import { createSpaceStatus, noSpaceStatus } from "../spaces/spaceStatus.js"
 import type { GhRunner } from "../core/gh.js"
 import { redactSecrets } from "../messages/activityLog.js"
-import { adapterFor, canWorkInFolder, leadConnectorsNote, leadIsHeld, planAccounts, savedRunArgs, startKinds, worktreeIncludeFile } from "../engine/adapters.js"
+import { adapterFor, canWorkInFolder, leadConnectorsNote, knownKinds, leadIsHeld, planAccounts, savedRunArgs, startKinds, worktreeIncludeFile } from "../engine/adapters.js"
 import { createPlaceSwitches, type PlaceDeps } from "../engine/placeRoutes.js"
 import type { PlaceSwitch } from "../handover/handover.js"
 import { freshFolder } from "../handover/freshStart.js"
@@ -436,6 +436,8 @@ export interface AppDeps {
   leadEngine?: { store: LeadEngineStore; facts: () => LeadFacts }
   // The kinds the model picker offers; startKinds (the installed ones) when not given. Tests pass their own.
   placeKinds?: () => readonly string[]
+  // Every kind the picker names, installed or not; knownKinds when not given, none when placeKinds is given (tests).
+  placeAllKinds?: () => readonly string[]
   // Report a bug (and the lead's bug-report draft); without it those routes and tools do not exist.
   bugReports?: BugReports
   // Loopback host for the HTML preview listener; one host, no fallback: 127.0.0.2 (127.0.0.1 on macOS) when not given.
@@ -1539,6 +1541,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     shiftsOf: (paneId) => engine.shiftsOf?.(paneId) ?? [],
     ...(deps.providers ? { providers: placeProviders(deps.providers) } : {}),
     kinds: deps.placeKinds ?? (() => startKinds()),
+    allKinds: deps.placeAllKinds ?? (deps.placeKinds ? () => [] : () => knownKinds()),
     loginWorks: (kind) => deps.leadEngine?.facts().loginWorks(kind) ?? Promise.resolve(null),
     isLead: (agent) => deps.leadDesk?.data().paneId === agent.paneId,
     leadPicked: async (pick) => {
