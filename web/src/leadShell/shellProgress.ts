@@ -1,11 +1,32 @@
 import { isOpenDecision, type Decision } from "../../../src/shared/leadDesk.js"
-import type { Agent, PendingPermission, Space } from "../../../src/shared/types.js"
-import { stepRows } from "../progressView.js"
+import type { Agent, AgentSteps, Message, PendingPermission, Space } from "../../../src/shared/types.js"
+import { jobGroups } from "../progress.js"
+import { doneRows, followUpRows, queuedRows, spaceRepo, stepRows, waitingRows, type DoneRow, type FollowUpRow, type QueuedRow, type StepRow, type WaitingRow } from "../progressView.js"
 import { agentState, isWorkingState, type SpaceRows } from "../shell/shellSpaceRows.js"
 
 // Project progress in the shell view: one mark per project round the drawing, and the parts a tapped mark opens. Pure.
 
 export type MarkKind = "needs" | "stuck" | "running" | "idle"
+
+export interface LinkOut {
+  label: string
+  url: string | null
+}
+
+// What a tap on a plan step adds under it.
+export interface StepDetail {
+  why: string | null
+  est: string | null
+  branch: string | null
+  pr: LinkOut | null
+  result: LinkOut | null
+}
+
+export interface DonePart {
+  key: string
+  title: string
+  detail: StepDetail | null
+}
 
 // One running, stuck or waiting part: a plan step or an agent.
 export interface NowPart {
@@ -20,6 +41,10 @@ export interface NowPart {
   bar: { n: number; of: number } | null
   // A plan step waiting on the owner's OK: Approve, Not now and Ask why act on it (by its text, the title).
   gate: boolean
+  // Null when the step holds nothing more than the row says, and for an agent on no step.
+  detail: StepDetail | null
+  // The running agent's own step list, only when it wrote the steps out.
+  steps: AgentSteps | null
 }
 
 export interface NextPart {
@@ -27,6 +52,7 @@ export interface NextPart {
   title: string
   // What it waits on: an earlier step, "your OK"; null when nothing holds it.
   waits: string | null
+  detail: StepDetail | null
 }
 
 export interface ProjectProgress {
@@ -38,11 +64,20 @@ export interface ProjectProgress {
   // Cards and asks in the deck about this project.
   cards: number
   hasPlan: boolean
+  // The repo "#12" and "run 5521" in a row link to.
+  repo: string | null
   // Done steps, in order, and the steps that count (skipped ones left out).
-  done: string[]
+  done: DonePart[]
   total: number
   now: NowPart[]
   next: NextPart[]
+  // The lead's messages held for its agents, and follow-ups.
+  queued: QueuedRow[]
+  followUps: FollowUpRow[]
+  // Asks and open cards that wait on the owner here.
+  waiting: WaitingRow[]
+  // Its agents' jobs finished today, newest first.
+  doneToday: DoneRow[]
   // For a project with nothing running: "2 agents, idle".
   quiet: string
 }
@@ -54,6 +89,8 @@ export interface ProgressInput {
   asks: readonly PendingPermission[]
   decisions: readonly Decision[]
   deskId: string | null
+  messages: readonly Message[]
+  now: number
 }
 
 // Cards in the deck per project: open decisions about it or one of its agents, and its agents' asks.
@@ -89,12 +126,28 @@ function barOf(agent: Agent): NowPart["bar"] {
   return steps !== undefined && steps.total > 0 ? { n: Math.min(steps.done, steps.total), of: steps.total } : null
 }
 
+function checklistSteps(agent: Agent): AgentSteps | null {
+  return (agent.steps?.items?.length ?? 0) > 0 ? (agent.steps ?? null) : null
+}
+
+// A step's details, without what the row already says in `line`; null when nothing is left.
+export function stepDetail(row: StepRow, line: string | null = null): StepDetail | null {
+  const detail: StepDetail = {
+    why: row.why === line ? null : row.why,
+    est: row.est,
+    branch: row.branch,
+    pr: row.href === null ? null : { label: row.href.replace(/^.*github\.com\//, ""), url: row.href },
+    result: row.result === null || (row.result.label === line && row.result.url === null) ? null : row.result,
+  }
+  return Object.values(detail).some((value) => value !== null) ? detail : null
+}
+
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
 // One project's marks and parts. The plan's steps come first; agents at work on no open step are listed too.
-function projectOf(space: Space, mine: readonly Agent[], needs: boolean, cards: number, asking: ReadonlySet<string>): ProjectProgress {
+function projectOf(space: Space, mine: readonly Agent[], input: ProgressInput, needs: boolean, cards: number, asking: ReadonlySet<string>): ProjectProgress {
   const plan = space.plan
   const rows = stepRows(plan)
   const items = plan?.items ?? []
@@ -103,38 +156,41 @@ function projectOf(space: Space, mine: readonly Agent[], needs: boolean, cards: 
   const busy = (agent: Agent): boolean => stateOf(agent) !== "idle"
   const now: NowPart[] = []
   const next: NextPart[] = []
-  const done: string[] = []
+  const done: DonePart[] = []
   const onStep = new Set<string>()
   rows.forEach((row, index) => {
     const item = items[index]
     const agent = item?.agent === undefined ? undefined : byPane.get(item.agent)
     const who = agent?.name ?? null
     if (row.state === "done") {
-      done.push(row.text)
+      done.push({ key: row.key, title: row.text, detail: stepDetail(row) })
       return
     }
     if (row.state === "skipped") return
     if (row.state === "failed") {
       if (agent) onStep.add(agent.paneId)
-      now.push({ key: row.key, title: row.text, who, state: "stuck", line: row.result?.label ?? row.why ?? "Failed", bar: null, gate: false })
+      const line = row.result?.label ?? row.why ?? "Failed"
+      now.push({ key: row.key, title: row.text, who, state: "stuck", line, bar: null, gate: false, detail: stepDetail(row, line), steps: null })
       return
     }
     if (agent !== undefined && busy(agent)) {
       onStep.add(agent.paneId)
       const waiting = stateOf(agent) === "waiting"
-      now.push({ key: row.key, title: row.text, who, state: waiting ? "ask" : "running", line: agentNow(agent, waiting), bar: waiting ? null : barOf(agent), gate: false })
+      const line = agentNow(agent, waiting)
+      now.push({ key: row.key, title: row.text, who, state: waiting ? "ask" : "running", line, bar: waiting ? null : barOf(agent), gate: false, detail: stepDetail(row, line), steps: checklistSteps(agent) })
       return
     }
     if (row.needsOk) {
-      now.push({ key: row.key, title: row.text, who, state: "ask", line: row.why ?? "Needs your OK", bar: null, gate: true })
+      const line = row.why ?? "Needs your OK"
+      now.push({ key: row.key, title: row.text, who, state: "ask", line, bar: null, gate: true, detail: stepDetail(row, line), steps: null })
       return
     }
-    next.push({ key: row.key, title: row.text, waits: row.waitingOn ?? (item?.gate === true ? "your OK" : null) })
+    next.push({ key: row.key, title: row.text, waits: row.waitingOn ?? (item?.gate === true ? "your OK" : null), detail: stepDetail(row) })
   })
   for (const agent of mine) {
     if (onStep.has(agent.paneId) || !busy(agent)) continue
     const waiting = stateOf(agent) === "waiting"
-    now.push({ key: `agent:${agent.paneId}`, title: agent.name, who: null, state: waiting ? "ask" : "running", line: agentNow(agent, waiting), bar: waiting ? null : barOf(agent), gate: false })
+    now.push({ key: `agent:${agent.paneId}`, title: agent.name, who: null, state: waiting ? "ask" : "running", line: agentNow(agent, waiting), bar: waiting ? null : barOf(agent), gate: false, detail: null, steps: checklistSteps(agent) })
   }
   // Stuck first, then what needs the owner, then what runs; each in plan order.
   const order = { stuck: 0, ask: 1, running: 2 } as const
@@ -150,6 +206,11 @@ function projectOf(space: Space, mine: readonly Agent[], needs: boolean, cards: 
     kind,
     short,
     cards,
+    repo: spaceRepo(space),
+    queued: queuedRows(mine),
+    followUps: followUpRows(space.followUps),
+    waiting: waitingRows({ spaceId: space.id, agents: mine, asks: input.asks, decisions: input.decisions }),
+    doneToday: doneRows(jobGroups(mine, input.messages, {}, input.now)),
     hasPlan: rows.length > 0,
     done,
     total: rows.filter((row) => row.state !== "skipped").length,
@@ -159,7 +220,7 @@ function projectOf(space: Space, mine: readonly Agent[], needs: boolean, cards: 
   }
 }
 
-// Every project with an agent or a plan (not the desk's own), in the Spaces rows' order, then the rest in space order.
+// Every project with an agent, a plan or a follow-up (not the desk's own), in the Spaces rows' order, then the rest in space order.
 export function projectProgress(input: ProgressInput): ProjectProgress[] {
   const cards = cardsBySpace(input)
   const askPanes = new Set(input.asks.map((ask) => ask.paneId))
@@ -171,8 +232,8 @@ export function projectProgress(input: ProgressInput): ProjectProgress[] {
   for (const space of input.spaces) {
     if (space.id === input.deskId || space.leadDesk === true) continue
     const mine = input.agents.filter((agent) => agent.workspaceId === space.id && agent.deskLead !== true && !agent.gone)
-    if (mine.length === 0 && (space.plan?.items.length ?? 0) === 0) continue
-    out.push(projectOf(space, mine, needsBy.get(space.id) ?? false, cards.get(space.id) ?? 0, askPanes))
+    if (mine.length === 0 && (space.plan?.items.length ?? 0) === 0 && (space.followUps?.length ?? 0) === 0) continue
+    out.push(projectOf(space, mine, input, needsBy.get(space.id) ?? false, cards.get(space.id) ?? 0, askPanes))
   }
   const at = (project: ProjectProgress): number => rank.get(project.id) ?? Number.MAX_SAFE_INTEGER
   return out.map((project, index) => ({ project, index })).sort((a, b) => at(a.project) - at(b.project) || a.index - b.index).map(({ project }) => project)
@@ -200,11 +261,12 @@ export function foldMarks(projects: readonly ProjectProgress[], max = MAX_MARKS)
   return { shown, folded, foldLabel: `+${folded.length} ${allIdle ? "idle" : "more"}` }
 }
 
-// A tap on a mark: a project that waits on the owner with a card goes straight to that card; anything else opens its panel.
+// A tap on a mark: a project that waits on the owner with a card goes straight to that card, and a second tap on it
+// (jumped: the project the last tap did that for) opens its panel; anything else opens its panel.
 export type MarkTap = { kind: "card"; spaceId: string } | { kind: "panel"; id: string }
 
-export function markTap(project: Pick<ProjectProgress, "id" | "kind" | "cards">): MarkTap {
-  return project.kind === "needs" && project.cards > 0 ? { kind: "card", spaceId: project.id } : { kind: "panel", id: project.id }
+export function markTap(project: Pick<ProjectProgress, "id" | "kind" | "cards">, jumped: string | null = null): MarkTap {
+  return project.kind === "needs" && project.cards > 0 && jumped !== project.id ? { kind: "card", spaceId: project.id } : { kind: "panel", id: project.id }
 }
 
 // Upper left, upper right, lower right, middle left, lower left, middle right: degrees round the drawing.
@@ -226,7 +288,7 @@ export function panelMeta(project: ProjectProgress): string {
 // The folded done steps as one line: "2 of 5 done · last: Move refunds"; null with none done.
 export function doneLine(project: Pick<ProjectProgress, "done" | "total">): string | null {
   const last = project.done[project.done.length - 1]
-  return last === undefined ? null : `${project.done.length} of ${project.total} done · last: ${last}`
+  return last === undefined ? null : `${project.done.length} of ${project.total} done · last: ${last.title}`
 }
 
 export interface Spot {

@@ -290,6 +290,179 @@
   font-size: 13px;
 }
 
+.sp-today {
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+/* A step row: a tap opens its details under it. */
+.sp-tap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+}
+
+button.sp-tap {
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.sp-more-in > :first-child::after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 0 2px 7px;
+  border: solid var(--muted);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+
+.sp-more-in[aria-expanded="true"] > :first-child::after {
+  transform: rotate(135deg);
+}
+
+.sp-detail {
+  margin: 4px 0 2px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.sp-detail div {
+  display: flex;
+  gap: 8px;
+}
+
+.sp-detail dt {
+  flex: none;
+  width: 46px;
+  color: var(--muted);
+}
+
+.sp-detail dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+}
+
+.sp-pan a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* The agent's own step list. */
+.sp-ck {
+  margin: 6px 0 2px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.sp-ck li {
+  position: relative;
+  padding: 2px 0 2px 18px;
+}
+
+.sp-ck li::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 3px;
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+}
+
+.sp-ck li.sp-ck-done {
+  color: var(--muted);
+}
+
+.sp-ck li.sp-ck-done::before {
+  content: "✓";
+  top: 2px;
+  left: 2px;
+  width: auto;
+  height: auto;
+  border: 0;
+  color: var(--working-text);
+  font-size: 11px;
+}
+
+.sp-ck li.sp-ck-now {
+  font-weight: 600;
+}
+
+.sp-ck li.sp-ck-now::before {
+  border-color: var(--working);
+  background: var(--working);
+}
+
+.sp-ck-more {
+  min-height: 30px;
+  padding: 0 0 0 18px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  text-decoration: underline;
+}
+
+.sp-fine {
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Queued messages, follow-ups, what waits on the owner and done jobs: one line each. */
+.sp-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+
+.sp-lines li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.sp-line-t {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sp-line-t b {
+  font-weight: 600;
+}
+
+.sp-tag,
+.sp-time {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-lines li:has(> .sp-time) {
+  align-items: baseline;
+}
+
 .sp-parts,
 .sp-next,
 .sp-fold {
@@ -397,11 +570,16 @@
   counter-reset: sp-next;
 }
 
-.sp-next li {
-  display: flex;
-  align-items: baseline;
+.sp-next .sp-tap {
+  min-height: 30px;
+  flex-direction: row;
   flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
   gap: 0 8px;
+}
+
+.sp-next li {
   padding: 3px 0 3px 24px;
   counter-increment: sp-next;
   position: relative;
@@ -412,6 +590,7 @@
   content: counter(sp-next);
   position: absolute;
   left: 2px;
+  top: 9px;
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;

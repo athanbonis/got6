@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { PlanItem } from "../../src/shared/leadPlan.js"
-import type { Agent, PendingPermission, Space } from "../../src/shared/types.js"
+import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
 import { firstCardIn, type DeckItem } from "../../web/src/deckCards.js"
 import { cardsBySpace, doneLine, drawingSpot, foldMarks, MAX_MARKS, markPlace, markTap, panelMeta, projectProgress, type ProjectProgress } from "../../web/src/leadShell/shellProgress.js"
 import { spaceRows } from "../../web/src/shell/shellSpaceRows.js"
@@ -14,12 +14,14 @@ const ask = (id: string, paneId: string): PendingPermission => ({ id, paneId, to
 const step = (text: string, state: PlanItem["state"], extra: Partial<PlanItem> = {}): PlanItem => ({ text, state, at: "2026-12-22T09:00:00.000Z", ...extra })
 const plan = (...items: PlanItem[]): Space["plan"] => ({ items, updatedAt: "2026-12-22T09:00:00.000Z" })
 
-function progress(spaces: Space[], agents: Agent[], asks: PendingPermission[] = [], decisions: Decision[] = []): ProjectProgress[] {
+const NOW = new Date(2026, 11, 22, 15, 0).getTime()
+
+function progress(spaces: Space[], agents: Agent[], asks: PendingPermission[] = [], decisions: Decision[] = [], messages: Message[] = []): ProjectProgress[] {
   const rows = spaceRows({ spaces, agents, asks, decisions, deskId: null })
-  return projectProgress({ spaces, agents, rows, asks, decisions, deskId: null })
+  return projectProgress({ spaces, agents, rows, asks, decisions, deskId: null, messages, now: NOW })
 }
 
-const project = (id: string, kind: ProjectProgress["kind"], cards = 0): ProjectProgress => ({ id, name: id, kind, short: kind, cards, hasPlan: false, done: [], total: 0, now: [], next: [], quiet: "No agents" })
+const project = (id: string, kind: ProjectProgress["kind"], cards = 0): ProjectProgress => ({ id, name: id, kind, short: kind, cards, repo: null, hasPlan: false, done: [], total: 0, now: [], next: [], queued: [], followUps: [], waiting: [], doneToday: [], quiet: "No agents" })
 
 test("a plan reads as done folded, now with the agent's own steps, next with what each waits on", () => {
   const spaces = [
@@ -36,11 +38,12 @@ test("a plan reads as done folded, now with the agent's own steps, next with wha
   ]
   const agents = [agent("p1", "a", { name: "migrator", status: "working", steps: { done: 2, total: 3, now: "Writing the migration" } })]
   const [p] = progress(spaces, agents)
-  expect(p).toMatchObject({ id: "a", kind: "running", short: "1 running", hasPlan: true, done: ["Map the paths", "Move to a service"], total: 5 })
-  expect(p?.now).toEqual([{ key: "2:Add the index", title: "Add the index", who: "migrator", state: "running", line: "Writing the migration", bar: { n: 2, of: 3 }, gate: false }])
+  expect(p).toMatchObject({ id: "a", kind: "running", short: "1 running", hasPlan: true, total: 5 })
+  expect(p?.done.map((part) => part.title)).toEqual(["Map the paths", "Move to a service"])
+  expect(p?.now).toEqual([{ key: "2:Add the index", title: "Add the index", who: "migrator", state: "running", line: "Writing the migration", bar: { n: 2, of: 3 }, gate: false, detail: null, steps: null }])
   expect(p?.next).toEqual([
-    { key: "3:Run the tests", title: "Run the tests", waits: "Add the index" },
-    { key: "4:Ship it", title: "Ship it", waits: "Run the tests" },
+    { key: "3:Run the tests", title: "Run the tests", waits: "Add the index", detail: null },
+    { key: "4:Ship it", title: "Ship it", waits: "Run the tests", detail: null },
   ])
   expect(doneLine(p!)).toBe("2 of 5 done · last: Move to a service")
   expect(panelMeta(p!)).toBe("Plan · 2 of 5 done")
@@ -48,7 +51,7 @@ test("a plan reads as done folded, now with the agent's own steps, next with wha
 
 test("no step list means no bar: nothing is made up", () => {
   const [p] = progress([space("a")], [agent("p1", "a", { status: "working", helpers: [{ id: "h", task: "Profiling the orders query" }] })])
-  expect(p?.now).toEqual([{ key: "agent:p1", title: "p1", who: null, state: "running", line: "Helper: Profiling the orders query", bar: null, gate: false }])
+  expect(p?.now).toEqual([{ key: "agent:p1", title: "p1", who: null, state: "running", line: "Helper: Profiling the orders query", bar: null, gate: false, detail: null, steps: null }])
 })
 
 test("a project with only an agent and no plan still gets a panel", () => {
@@ -147,6 +150,51 @@ test("a gate step nothing holds back waits on the owner: approve and skip show o
   const spaces = [space("a", { plan: plan(step("Build", "done"), step("Merge to main", "open", { gate: true, why: "It changes main." }), step("Release", "open", { after: ["Merge to main"] })) })]
   const [p] = progress(spaces, [])
   expect(p).toMatchObject({ kind: "needs" })
-  expect(p?.now).toEqual([{ key: "1:Merge to main", title: "Merge to main", who: null, state: "ask", line: "It changes main.", bar: null, gate: true }])
-  expect(p?.next).toEqual([{ key: "2:Release", title: "Release", waits: "Merge to main" }])
+  expect(p?.now).toEqual([{ key: "1:Merge to main", title: "Merge to main", who: null, state: "ask", line: "It changes main.", bar: null, gate: true, detail: null, steps: null }])
+  expect(p?.next).toEqual([{ key: "2:Release", title: "Release", waits: "Merge to main", detail: null }])
+})
+
+test("a step's details hold what its row does not already say", () => {
+  const spaces = [
+    space("a", {
+      plan: plan(
+        step("Map the paths", "done", { est: "~5 min", pr: { repo: "example/app", number: 12 }, result: { label: "Merged" } }),
+        step("Add the index", "failed", { why: "Orders are slow.", branch: "add-index", result: { label: "Lock timeout" } }),
+        step("Ship it", "open", { gate: true, why: "It changes main." }),
+        step("Tell the team", "open", { after: ["Ship it"], why: "So they know.", est: "~2 min" }),
+      ),
+    }),
+  ]
+  const [p] = progress(spaces, [])
+  expect(p?.done[0]?.detail).toEqual({ why: null, est: null, branch: null, pr: { label: "example/app/pull/12", url: "https://github.com/example/app/pull/12" }, result: { label: "Merged", url: null } })
+  expect(p?.now[0]?.detail).toEqual({ why: "Orders are slow.", est: null, branch: "add-index", pr: null, result: null })
+  expect(p?.now[1]).toMatchObject({ gate: true, line: "It changes main.", detail: null })
+  expect(p?.next[0]?.detail).toEqual({ why: "So they know.", est: "~2 min", branch: null, pr: null, result: null })
+})
+
+test("an agent's written steps come with its part; counts alone give none", () => {
+  const items = [{ text: "Read the query", state: "done" as const }, { text: "Try an index", state: "now" as const }]
+  const listed = { done: 1, total: 2, items }
+  const [p] = progress([space("a")], [agent("p1", "a", { status: "working", steps: listed }), agent("p2", "a", { status: "working", steps: { done: 1, total: 2 } })])
+  expect(p?.now.map((part) => part.steps)).toEqual([listed, null])
+})
+
+test("queued messages, follow-ups, waiting rows and done jobs come with their project", () => {
+  const at = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString()
+  const message = (kind: "prompt" | "reply", minutes: number) => ({ id: `${kind}${minutes}`, kind, workspaceId: "a", paneId: "p2", agentName: "p2", agentType: "claude", at: at(minutes), text: "x" }) as Message
+  const spaces = [space("a", { followUps: [{ id: "f", line: "After p1: run the tests", message: "m" }] }), space("b")]
+  const agents = [agent("p1", "a", { status: "working", leadQueue: [{ text: "rebase on #12", at: "t" }] }), agent("p2", "a"), agent("q", "b")]
+  const cards = [decision("c", { paneId: "p1" }, { title: "Keep it?", options: ["Yes"] })]
+  const [a, b] = progress(spaces, agents, [ask("x", "p2")], cards, [message("prompt", 200), message("reply", 190)]).sort((one, two) => one.id.localeCompare(two.id))
+  expect(a?.queued.map((row) => row.text)).toEqual(["rebase on #12"])
+  expect(a?.followUps.map((row) => row.line)).toEqual(["After p1: run the tests"])
+  expect(a?.waiting.map((row) => row.key)).toEqual(["ask-x", "card-c"])
+  expect(a?.doneToday.map((row) => row.text)).toEqual(["p2 finished · 10 min"])
+  expect(b).toMatchObject({ queued: [], followUps: [], waiting: [], doneToday: [] })
+})
+
+test("a second tap on a project that waits on you opens its panel", () => {
+  expect(markTap(project("a", "needs", 1), null)).toEqual({ kind: "card", spaceId: "a" })
+  expect(markTap(project("a", "needs", 1), "a")).toEqual({ kind: "panel", id: "a" })
+  expect(markTap(project("a", "needs", 1), "b")).toEqual({ kind: "card", spaceId: "a" })
 })

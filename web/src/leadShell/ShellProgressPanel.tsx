@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { planAction } from "../leadDeskApi.js"
-import { planErrorText, whyText } from "../progressView.js"
-import { doneLine, foldMarks, markPlace, markTap, panelMeta, type MarkKind, type NowPart, type ProjectProgress, type Spot } from "./shellProgress.js"
+import { checklistOf, grewNote } from "../progress.js"
+import { linkParts, planErrorText, whyText } from "../progressView.js"
+import { doneLine, foldMarks, markPlace, markTap, panelMeta, type LinkOut, type MarkKind, type NowPart, type ProjectProgress, type Spot, type StepDetail } from "./shellProgress.js"
 import "./shellProgress.css"
 
 // Project progress in the shell view: marks round the drawing, and a tapped project's parts in the cards' place.
@@ -62,19 +63,109 @@ function GateButtons({ spaceId, step, actions }: { spaceId: string; step: string
   )
 }
 
-function Part({ part, project, onCard, actions }: { part: NowPart; project: ProjectProgress; onCard: (spaceId: string) => void; actions: StepActions }) {
+function Linked({ text, repo }: { text: string; repo: string | null }) {
+  return (
+    <>
+      {linkParts(text, repo).map((part, index) =>
+        part.href === undefined ? (
+          <span key={index}>{part.text}</span>
+        ) : (
+          <a key={index} href={part.href} target="_blank" rel="noreferrer">
+            {part.text}
+          </a>
+        ),
+      )}
+    </>
+  )
+}
+
+// A row that a tap opens and folds; plain text when there is nothing under it.
+function Tap({ more, open, onToggle, children }: { more: boolean; open: boolean; onToggle: () => void; children: ReactNode }) {
+  if (!more) return <div className="sp-tap">{children}</div>
+  return (
+    <button type="button" className="sp-tap sp-more-in" aria-expanded={open} onClick={onToggle}>
+      {children}
+    </button>
+  )
+}
+
+function Out({ link }: { link: LinkOut }) {
+  if (link.url === null) return <>{link.label}</>
+  return (
+    <a href={link.url} target="_blank" rel="noreferrer">
+      {link.label}
+    </a>
+  )
+}
+
+function Detail({ detail }: { detail: StepDetail }) {
+  const rows: [string, ReactNode][] = []
+  if (detail.why !== null) rows.push(["Why", detail.why])
+  if (detail.est !== null) rows.push(["Time", detail.est])
+  if (detail.branch !== null) rows.push(["Branch", detail.branch])
+  if (detail.pr !== null) rows.push(["PR", <Out link={detail.pr} />])
+  if (detail.result !== null) rows.push(["Result", <Out link={detail.result} />])
+  return (
+    <dl className="sp-detail">
+      {rows.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function Checklist({ part }: { part: NowPart }) {
+  const [all, setAll] = useState(false)
+  const list = checklistOf(part.steps, all)
+  if (list === null) return null
+  const grew = part.steps === null ? null : grewNote(part.steps)
+  return (
+    <>
+      <ul className="sp-ck" aria-label={`${part.who ?? part.title}'s steps`}>
+        {list.rows.map((item, index) => (
+          <li key={`${index}:${item.text}`} className={`sp-ck-${item.state}`} aria-current={item.state === "now" ? "step" : undefined}>
+            {item.state === "done" && <span className="visually-hidden">Done: </span>}
+            {item.text}
+          </li>
+        ))}
+      </ul>
+      {(list.hidden > 0 || all) && (
+        <button type="button" className="sp-ck-more" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? "Show less" : `Show ${list.hidden} more`}
+        </button>
+      )}
+      {grew !== null && <p className="sp-fine">{grew}</p>}
+    </>
+  )
+}
+
+// Which steps the owner tapped open.
+interface Taps {
+  has: (key: string) => boolean
+  toggle: (key: string) => void
+}
+
+function Part({ part, project, onCard, actions, taps }: { part: NowPart; project: ProjectProgress; onCard: (spaceId: string) => void; actions: StepActions; taps: Taps }) {
   const kind: MarkKind = part.state === "stuck" ? "stuck" : part.state === "ask" ? "needs" : "running"
+  const open = taps.has(part.key)
   return (
     <li className={`sp-part sp-${part.state}`}>
       <Glyph kind={kind} />
       <div className="sp-part-main">
-        <p className="sp-part-t">
-          <b>{part.title}</b>
-          {part.who !== null && <span> · {part.who}</span>}
-        </p>
-        {part.line !== null && <p className="sp-part-now">{part.line}</p>}
+        <Tap more={part.detail !== null || part.steps !== null} open={open} onToggle={() => taps.toggle(part.key)}>
+          <span className="sp-part-t">
+            <b>{part.title}</b>
+            {part.who !== null && <span> · {part.who}</span>}
+          </span>
+          {part.line !== null && <span className="sp-part-now">{part.line}</span>}
+        </Tap>
+        {open && part.detail !== null && <Detail detail={part.detail} />}
+        {open && <Checklist part={part} />}
         {part.gate && <GateButtons spaceId={project.id} step={part.title} actions={actions} />}
-        {part.state === "ask" && !part.gate && project.cards > 0 && (
+        {part.state === "ask" && !part.gate && project.cards > 0 && project.waiting.length === 0 && (
           <button type="button" className="sp-go" onClick={() => onCard(project.id)}>
             Show the card
           </button>
@@ -96,7 +187,19 @@ function Part({ part, project, onCard, actions }: { part: NowPart; project: Proj
 
 function Parts({ project, onOpen, onCard, onClose, actions }: { project: ProjectProgress; onOpen: (id: string) => void; onCard: (spaceId: string) => void; onClose: () => void; actions: StepActions }) {
   const [showDone, setShowDone] = useState(false)
+  const [showToday, setShowToday] = useState(false)
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
+  const taps: Taps = {
+    has: (key) => opened.has(key),
+    toggle: (key) =>
+      setOpened((old) => {
+        const next = new Set(old)
+        if (!next.delete(key)) next.add(key)
+        return next
+      }),
+  }
   const done = doneLine(project)
+  const later = project.next.length + project.queued.length + project.followUps.length
   return (
     <>
       <header className="sp-pan-head">
@@ -118,8 +221,13 @@ function Parts({ project, onOpen, onCard, onClose, actions }: { project: Project
         )}
         {showDone && (
           <ul className="sp-pan-donelist">
-            {project.done.map((text, index) => (
-              <li key={`${index}:${text}`}>{text}</li>
+            {project.done.map((part) => (
+              <li key={part.key}>
+                <Tap more={part.detail !== null} open={taps.has(part.key)} onToggle={() => taps.toggle(part.key)}>
+                  <span>{part.title}</span>
+                </Tap>
+                {taps.has(part.key) && part.detail !== null && <Detail detail={part.detail} />}
+              </li>
             ))}
           </ul>
         )}
@@ -128,25 +236,82 @@ function Parts({ project, onOpen, onCard, onClose, actions }: { project: Project
             <h4>Now</h4>
             <ul className="sp-parts">
               {project.now.map((part) => (
-                <Part key={part.key} part={part} project={project} onCard={onCard} actions={actions} />
+                <Part key={part.key} part={part} project={project} onCard={onCard} actions={actions} taps={taps} />
               ))}
             </ul>
           </>
         )}
+        {later > 0 && <h4>Next</h4>}
         {project.next.length > 0 && (
-          <>
-            <h4>Next</h4>
-            <ol className="sp-next">
-              {project.next.map((part) => (
-                <li key={part.key}>
+          <ol className="sp-next">
+            {project.next.map((part) => (
+              <li key={part.key}>
+                <Tap more={part.detail !== null} open={taps.has(part.key)} onToggle={() => taps.toggle(part.key)}>
                   <b>{part.title}</b>
                   {part.waits !== null && <span>waits on {part.waits}</span>}
+                </Tap>
+                {taps.has(part.key) && part.detail !== null && <Detail detail={part.detail} />}
+              </li>
+            ))}
+          </ol>
+        )}
+        {(project.queued.length > 0 || project.followUps.length > 0) && (
+          <ul className="sp-lines">
+            {project.queued.map((row) => (
+              <li key={row.key}>
+                <span className="sp-line-t">
+                  to <b>{row.to}</b>: <Linked text={row.text} repo={project.repo} />
+                </span>
+                <span className="sp-tag">queued</span>
+              </li>
+            ))}
+            {project.followUps.map((row) => (
+              <li key={row.key}>
+                <span className="sp-line-t">
+                  <Linked text={row.line} repo={project.repo} />
+                </span>
+                <span className="sp-tag">{row.held ? "held" : "follow-up"}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {project.waiting.length > 0 && (
+          <>
+            <h4>Waiting on you</h4>
+            <ul className="sp-lines">
+              {project.waiting.map((row) => (
+                <li key={row.key}>
+                  <span className="sp-line-t">
+                    <b>{row.who}</b>: <Linked text={row.title} repo={project.repo} />
+                  </span>
+                  <button type="button" className="sp-pan-open" aria-label={`${row.action}: ${row.who}, ${row.title}`} onClick={() => onCard(project.id)}>
+                    {row.action}
+                  </button>
                 </li>
               ))}
-            </ol>
+            </ul>
           </>
         )}
-        {project.now.length === 0 && project.next.length === 0 && <p className="sp-empty">Nothing running · {project.quiet}</p>}
+        {project.now.length === 0 && later === 0 && project.waiting.length === 0 && <p className="sp-empty">Nothing running · {project.quiet}</p>}
+        {project.doneToday.length > 0 && (
+          <>
+            <button type="button" className="sp-pan-done sp-today" aria-expanded={showToday} onClick={() => setShowToday(!showToday)}>
+              <span aria-hidden="true">✓</span> Done today · {project.doneToday.length}
+            </button>
+            {showToday && (
+              <ul className="sp-lines">
+                {project.doneToday.map((row) => (
+                  <li key={row.key}>
+                    <span className="sp-time">{row.time}</span>
+                    <span className="sp-line-t">
+                      <Linked text={row.text} repo={project.repo} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
       </div>
     </>
   )
@@ -214,8 +379,11 @@ export function ShellProgress({ projects, spot, picked, maxH, onPick, onHeight, 
     if (picked !== null && !open) onPick(null)
   }, [picked, open, onPick])
   const close = (): void => onPick(null)
+  // The project whose card the last tap brought forward: its next tap opens its panel.
+  const jumped = useRef<string | null>(null)
   const tap = (one: ProjectProgress): void => {
-    const to = markTap(one)
+    const to = markTap(one, jumped.current)
+    jumped.current = to.kind === "card" ? to.spaceId : null
     if (to.kind === "card") {
       close()
       onCard(to.spaceId)
@@ -223,7 +391,10 @@ export function ShellProgress({ projects, spot, picked, maxH, onPick, onHeight, 
   }
   const items = [
     ...marks.shown.map((one) => ({ id: one.id, name: one.name, kind: one.kind, short: one.short, tap: () => tap(one) })),
-    ...(marks.foldLabel === null ? [] : [{ id: FOLD_ID, name: marks.foldLabel, kind: "idle" as const, short: "tap to list", tap: () => onPick(picked === FOLD_ID ? null : FOLD_ID) }]),
+    ...(marks.foldLabel === null ? [] : [{ id: FOLD_ID, name: marks.foldLabel, kind: "idle" as const, short: "tap to list", tap: () => {
+      jumped.current = null
+      onPick(picked === FOLD_ID ? null : FOLD_ID)
+    } }]),
   ]
   return (
     <>

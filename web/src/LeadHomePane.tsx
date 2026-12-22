@@ -376,7 +376,9 @@ export function LeadHome(props: LeadHomeProps) {
   const first = loaded && isFirstRun(props.spaces, props.deskId, props.leadMessages.length, sent, props.engineUp)
   // The Shell: one layer per space, behind the chat . Nothing dims it after idle time.
   const spaceView = useMemo(() => spaceRows({ spaces: props.spaces, agents: props.agents, asks: props.asks, decisions, deskId: props.deskId }), [props.spaces, props.agents, props.asks, decisions, props.deskId])
-  const progress = useMemo(() => projectProgress({ spaces: props.spaces, agents: props.agents, rows: spaceView, asks: props.asks, decisions, deskId: props.deskId }), [props.spaces, props.agents, spaceView, props.asks, decisions, props.deskId])
+  // Done today is worked out again each minute, not on every render.
+  const minute = Math.floor(props.now / 60_000)
+  const progress = useMemo(() => projectProgress({ spaces: props.spaces, agents: props.agents, rows: spaceView, asks: props.asks, decisions, deskId: props.deskId, messages: props.messages, now: props.now }), [props.spaces, props.agents, spaceView, props.asks, decisions, props.deskId, props.messages, minute])
   const activities = useMemo(() => spaceActivities(projects, props.agents, workingBySpace(spaceView)), [projects, props.agents, spaceView])
   const shellLayers = useMemo(() => withAsks(chooseLayers(activities), props.asks.length), [activities, props.asks.length])
   const shellState = useShellState(overallState(activities, props.asks.length))
