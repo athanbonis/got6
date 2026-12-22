@@ -35,6 +35,7 @@ import { openAccountsStore, type AccountsStore } from "./usage/accountsStore.js"
 import type { ActivityLog } from "./messages/activityLog.js"
 import { readKitTemplate } from "./kit/kitAssets.js"
 import { openVisualStore, type VisualStore } from "./gates/visualStore.js"
+import { RULES_VERSION } from "../shared/visualHold.js"
 import type { PageChecker } from "./gates/visualBrowser.js"
 import type { LeadPlansStore } from "./lead/leadPlans.js"
 import type { SpacePlan } from "../shared/leadPlan.js"
@@ -580,9 +581,9 @@ async function demoPages(dir: string, now: number): Promise<{ folder: string; he
   const store = await openVisualStore(null)
   const entry = async (file: string, held: boolean, issues: string[]) => {
     const real = await realpath(file)
-    await store.put(real, { mtime: Math.round((await stat(real)).mtimeMs), held, errors: issues.length, warnings: held ? 1 : 0, issues, readMinutes: held ? 1.4 : 0.6, fixing: held, checkedAt: now })
+    await store.put(real, { mtime: Math.round((await stat(real)).mtimeMs), held, errors: issues.length, warnings: held ? 1 : 0, issues, readMinutes: held ? 1.4 : 0.6, fixing: held, checkedAt: now, rules: RULES_VERSION })
   }
-  await entry(held, true, ["contrast: .pill.warn text is 2.9:1 (needs 4.5:1) @.pill.warn", "overflow: table is wider than the screen at 390px @table", "spacing: touch target is 28px high (needs 44px) @.row button"])
+  await entry(held, true, ["overlap: phone: span.label overlaps span.value @span.label", "h-overflow: phone: content 520px wide in 390px", "contrast: 1.9:1 (needs 4.5) \"Last 30 days\" @.pill.warn"])
   await entry(passed, false, [])
   return { folder, held, passed, visual: { store, checker: { check: async () => ({ state: "not_checked", reason: "demo" }) } } }
 }

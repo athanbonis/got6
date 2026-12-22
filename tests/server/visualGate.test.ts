@@ -86,6 +86,22 @@ test("a look at an unchanged held page runs no check", async () => {
   expect(r.checks).toHaveLength(1)
 })
 
+test("a page held under older rules is checked again by a look, once, with no fix request", async () => {
+  const r = await rig([fail(14), pass])
+  await r.gate.replyStored(r.reply(r.file))
+  const saved = r.store.get(r.file)
+  if (saved === null) throw new Error("not saved")
+  // As saved by Got6 before the rules version existed.
+  const { rules: _rules, ...old } = saved
+  await r.store.put(r.file, old)
+  expect((await r.gate.view(r.file)).status).toBe("checking")
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(await r.gate.view(r.file)).toMatchObject({ status: "passed" })
+  await r.gate.replyStored(r.reply(r.file))
+  expect(r.checks).toHaveLength(2)
+  expect(r.sent).toHaveLength(1)
+})
+
 test("a fix request that did not go out is taken back, so the next version can ask", async () => {
   const r = await rig([fail(1), fail(1)], false)
   await r.gate.replyStored(r.reply(r.file))

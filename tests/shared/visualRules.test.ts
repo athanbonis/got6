@@ -50,6 +50,16 @@ test("an inline link in running text is exempt from tap size; a lone link is not
   expect(phone.issues.find((i) => i.code === "tap-target")?.sev).toBe("warn")
 })
 
+test("a small jump link to a place on the page is a warning, never a hold; other small links still hold", () => {
+  const jump = evaluatePage(page({ scope: scope({ taps: [tap({ tag: "a", display: "inline", w: 8, h: 17, label: "1", jump: true })] }) }))
+  expect(jump.issues.find((i) => i.code === "tap-target")?.sev).toBe("warn")
+  const away = evaluatePage(page({ scope: scope({ taps: [tap({ tag: "a", display: "inline", w: 8, h: 17, label: "1", jump: false })] }) }))
+  expect(away.issues.find((i) => i.code === "tap-target")?.sev).toBe("error")
+  const button = evaluatePage(page({ scope: scope({ taps: [tap({ w: 20, h: 20, jump: true })] }) }))
+  expect(button.issues.find((i) => i.code === "tap-target")?.sev).toBe("warn")
+  expect(outcomeOf([{ name: "desktop", page: page({ vw: 1280, scope: scope({ width: 1280, taps: [tap({ tag: "a", w: 41, h: 17, jump: true })] }) }) }])).toMatchObject({ state: "checked", errors: [] })
+})
+
 test("sideways scroll and edges are errors on a page", () => {
   const result = evaluatePage(page({ scope: scope({ scrollWidth: 600, edges: [{ at: "div.wide", right: 600 }] }) }))
   expect(codes(result.issues)).toEqual(expect.arrayContaining(["h-overflow", "element-overflow"]))

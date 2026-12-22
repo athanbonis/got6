@@ -106,6 +106,8 @@ export interface TapFact {
   label: string
   // The parent holds other text next to this element.
   parentText: boolean
+  // A link to a place on the same page (href="#part"), such as a page's contents line.
+  jump?: boolean
 }
 
 export interface Box {
@@ -271,7 +273,8 @@ function tapIssues(taps: readonly TapFact[], width: number): Issue[] {
     if (isInlineInText(tap)) continue
     const m = Math.min(tap.w, tap.h)
     const size = `${Math.round(tap.w)}x${Math.round(tap.h)}px "${clip(tap.label, 20)}" (min ${LIMITS.minTap})`
-    if (m < LIMITS.minTapHard) out.push({ sev: "error", code: "tap-target", msg: size, at: tap.at })
+    // A small jump link only scrolls the page: a missed tap loses nothing and scrolling does the same, so it never holds.
+    if (m < LIMITS.minTapHard) out.push({ sev: tap.jump === true ? "warn" : "error", code: "tap-target", msg: size, at: tap.at })
     else if (width <= LIMITS.phoneWidth && m < LIMITS.minTap) out.push({ sev: "warn", code: "tap-target", msg: size, at: tap.at })
   }
   return out

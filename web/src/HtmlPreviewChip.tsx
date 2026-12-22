@@ -41,16 +41,25 @@ export function HtmlPreviewChip({ link, label, fallback = null, updated = false 
   const title = label?.trim() ? name : ((state.kind === "ready" ? state.title : null) ?? name)
 
   if (state.kind === "hidden") return <>{fallback}</>
-  // A page the visual check holds back is not a link until a version passes.
+  // A page the visual check holds back says why; the owner may still open it (the preview stays sandboxed).
   if (visual.kind === "held") {
+    const url = state.kind === "ready" ? pageUrl(state.url, link.query, link.hash) : null
     return (
-      <div className="preview-chip off held" title={visual.detail}>
-        <ChipIcon state="gone" />
-        <span className="preview-chip-text">
-          <b>{title}</b>
-          <small>{visual.line}</small>
-        </span>
-      </div>
+      <>
+        <div className="preview-chip off held" title={visual.detail}>
+          <ChipIcon state="gone" />
+          <span className="preview-chip-text">
+            <b>{title}</b>
+            <small>{visual.line}</small>
+          </span>
+          {url !== null && (
+            <button type="button" className="preview-chip-anyway" onClick={() => setOpen(true)}>
+              Open anyway
+            </button>
+          )}
+        </div>
+        {open && url !== null && state.kind === "ready" && <HtmlPreviewModal title={title} path={`${link.path}${link.query}`} url={url} bytes={state.bytes} onClose={() => setOpen(false)} />}
+      </>
     )
   }
   if (state.kind !== "ready") {

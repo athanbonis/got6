@@ -1,7 +1,7 @@
 import { realpath, stat } from "node:fs/promises"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { Message } from "../../shared/types.js"
-import { decide, fixPrompt, NO_VIEW, viewOf, type VisualView } from "../../shared/visualHold.js"
+import { decide, fixPrompt, isCurrent, NO_VIEW, viewOf, type VisualView } from "../../shared/visualHold.js"
 import { htmlPathsIn } from "../../shared/visualPaths.js"
 import { MAX_VISUAL_BYTES } from "../previews/htmlPreview.js"
 import type { Allows } from "../previews/missingPath.js"
@@ -84,7 +84,8 @@ export function createVisualGate(deps: VisualGateDeps): VisualGate {
       for (const value of paths) {
         const found = await real(value)
         if (found === null || !(await deps.allowed(found.file, roots))) continue
-        if (deps.store.get(found.file)?.mtime === found.mtime) continue
+        const known = deps.store.get(found.file)
+        if (known !== null && isCurrent(known, found.mtime)) continue
         const key = `${found.file}@${found.mtime}`
         const live = running.get(key)
         if (live !== undefined) {
@@ -101,7 +102,8 @@ export function createVisualGate(deps: VisualGateDeps): VisualGate {
       const found = await real(value)
       if (found === null) return NO_VIEW
       const entry = deps.store.get(found.file)
-      if (entry !== null && entry.mtime !== found.mtime) {
+      // A newer file, or one checked under older rules, is checked again once.
+      if (entry !== null && !isCurrent(entry, found.mtime)) {
         const key = `${found.file}@${found.mtime}`
         if (running.has(key)) return { ...viewOf(entry), status: "checking" }
         if (tried.get(found.file) !== found.mtime) {

@@ -6,6 +6,9 @@ import { type CheckOutcome, type Issue } from "./visualRules.js"
 
 export const MAX_SHOWN_ISSUES = 5
 
+// Raised when the rules change, so a page checked under older rules is checked again (an entry without it is 1).
+export const RULES_VERSION = 2
+
 export type VisualStatus = "none" | "passed" | "held" | "not_checked" | "checking"
 
 // What the web gets for one page.
@@ -33,6 +36,7 @@ export interface VisualEntry {
   // The fix request went out for this version of the file.
   fixing: boolean
   checkedAt: number
+  rules?: number
 }
 
 // A "not checked" result gives nothing: the link stays as it was.
@@ -48,6 +52,7 @@ export function decide(outcome: CheckOutcome, input: { mtime: number; now: numbe
     readMinutes: outcome.metrics.readMinutes,
     fixing: false,
     checkedAt: input.now,
+    rules: RULES_VERSION,
   }
   return entry
 }
@@ -64,7 +69,7 @@ export function viewOf(entry: VisualEntry | null): VisualView {
 export function fixPrompt(file: string, entry: Pick<VisualEntry, "errors" | "issues">): string {
   const more = entry.errors > entry.issues.length ? [`(+${entry.errors - entry.issues.length} more)`] : []
   return [
-    `Got6's visual check found ${entry.errors} problem${entry.errors === 1 ? "" : "s"} in ${file}. The owner will not see the link until it passes.`,
+    `Got6's visual check found ${entry.errors} problem${entry.errors === 1 ? "" : "s"} in ${file}. The owner sees it marked as held until it passes.`,
     ...entry.issues.map((line) => `- ${line}`),
     ...more,
     "Fix them in the same file, then link it again in one short reply. This is the only fix request.",
@@ -72,8 +77,11 @@ export function fixPrompt(file: string, entry: Pick<VisualEntry, "errors" | "iss
 }
 
 export function isVisualEntry(value: unknown): value is VisualEntry {
-  return isRecord(value) && typeof value.mtime === "number" && typeof value.held === "boolean" && typeof value.errors === "number" && typeof value.warnings === "number" && Array.isArray(value.issues) && value.issues.every((line) => typeof line === "string") && typeof value.readMinutes === "number" && typeof value.fixing === "boolean" && typeof value.checkedAt === "number"
+  return isRecord(value) && typeof value.mtime === "number" && typeof value.held === "boolean" && typeof value.errors === "number" && typeof value.warnings === "number" && Array.isArray(value.issues) && value.issues.every((line) => typeof line === "string") && typeof value.readMinutes === "number" && typeof value.fixing === "boolean" && typeof value.checkedAt === "number" && (value.rules === undefined || typeof value.rules === "number")
 }
+
+// The entry still answers for this version of the file under today's rules.
+export const isCurrent = (entry: Pick<VisualEntry, "mtime" | "rules">, mtime: number): boolean => entry.mtime === mtime && (entry.rules ?? 1) === RULES_VERSION
 
 export function isVisualView(value: unknown): value is VisualView {
   return isRecord(value) && (value.status === "none" || value.status === "passed" || value.status === "held" || value.status === "not_checked" || value.status === "checking") && typeof value.errors === "number" && typeof value.warnings === "number" && Array.isArray(value.issues) && typeof value.readMinutes === "number" && typeof value.fixing === "boolean"

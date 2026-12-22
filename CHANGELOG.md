@@ -7,6 +7,7 @@
 - Model picker: the picked effort shows a full outline, first and last segments too.
 - Model picker: an agent or the lead on a model the list no longer shows (an older one it was started on) now shows that model, marked as picked. The "its own pick" and "now" notes stay close to the model's name on wide screens.
 - Model picker: an agent that isn't installed now shows under "Where it runs", dimmed and marked "Not installed", instead of being left out. Tapping it points to Setup.
+- Page previews: mockup pages with a contents line of jump links no longer show as "Held". A small link that only jumps within the page is now a warning, and a link that wraps onto two lines no longer counts as overlapping. A page that is held says why in plain words ("Held: text overlaps on a phone") and has an Open anyway button. Pages held under the old rules are checked again.
 - Phone: opening the + menu in the lead's chat puts its tools on their own row above the text, so the message field keeps its width and nothing wraps.
 
 ## v0.18.0
