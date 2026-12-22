@@ -6,7 +6,7 @@ import type { ShellState } from "../shell/shellGeometry.js"
 import type { ShellLayer } from "../shell/shellLayers.js"
 import { LeadShellContext, type LeadShellValue } from "./leadShellContext.js"
 import { canvasTap, chatReachable, escapeIsOurs, headerButtonLabel, ringsOpen, shellForward, shellSpeed, type ShellEvent, type ShellView } from "./leadShellMachine.js"
-import { allAnswered, ALL_ANSWERED_MS, calmFit, cardsMaxHeight, cardsShown, marksThatFit, panelMaxHeight, shellFit } from "./leadShellCards.js"
+import { allAnswered, ALL_ANSWERED_MS, calmFit, cardsMaxHeight, cardsShown, marksRoom, marksThatFit, panelMaxHeight, shellFit } from "./leadShellCards.js"
 import { slideCentred } from "./leadShellSlide.js"
 import { useReducedMotion } from "../useReducedMotion.js"
 import { opensSpace, ringGap, ringRows, sceneSize } from "./leadShellRings.js"
@@ -267,6 +267,7 @@ export function LeadShellFrame(props: Props) {
           <ShellProgress
             projects={props.projects}
             spot={drawingSpot(box, size, fit)}
+            room={{ width: box.w, ...marksRoom(box.h, panelOn ? panelH : cardsOn ? cardsBox.h : 0, headClear) }}
             max={marksThatFit(box.w)}
             picked={project}
             maxH={panelMaxHeight(box.h, headClear)}

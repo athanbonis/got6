@@ -50,6 +50,14 @@ export function shellFit(frame: number, art: number, cards: number, top: number)
   return { scale: Math.round(scale * 1000) / 1000, shift: Math.round(top + room / 2 - frame / 2) }
 }
 
+// Air between the marks and what lies below them.
+const MARKS_CLEAR = 6
+
+// The height the marks round the drawing can use: from under any header (top) to over the cards or panel (their height, 0 with none) or "Back to chat".
+export function marksRoom(frame: number, cards: number, top: number): { top: number; bottom: number } {
+  return { top, bottom: Math.max(top, frame - BACK_ROOM - Math.max(0, cards) - MARKS_CLEAR) }
+}
+
 // A phone with no card or panel open: the drawing is a little smaller, so the names beside it fit.
 export const CALM_PHONE = { scale: 0.68, shift: -20 }
 

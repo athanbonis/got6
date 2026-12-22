@@ -64,6 +64,7 @@
 
 .sp-orbit li {
   position: absolute;
+  width: max-content;
   transform: translate(-5px, -50%);
   transition:
     left 0.75s var(--ls-ease),
@@ -133,10 +134,41 @@
   display: flex;
   flex-direction: column;
   line-height: 1.15;
+  overflow-wrap: break-word;
 }
 
 .sp-o-text b {
   font: 14px/1.15 var(--font-display);
+}
+
+/* A long name with little height (a card is open): it stops at the lines its place has room for. */
+.sp-o-text b.cut {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+}
+
+.sp-o-text b.one {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Hidden: the marks' words are measured here (useMarkPlaces.ts) before they are placed. */
+.sp-probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  contain: layout;
+}
+
+.sp-probe > * {
+  position: absolute;
+  width: max-content;
 }
 
 .sp-o-text span {
@@ -175,6 +207,10 @@
 
 .sp-orbit li.fold .sp-o-text b {
   color: var(--muted);
+}
+
+.sp-orbit li.fold .sp-o-text b,
+.sp-probe.fold > .sp-o-text b {
   font-size: 13px;
 }
 

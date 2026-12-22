@@ -4,7 +4,9 @@ import { planAction, saveFinish } from "../leadDeskApi.js"
 import { deckIdOfKey } from "../deckCards.js"
 import { checklistOf, grewNote } from "../progress.js"
 import { finishErrorText, linkParts, planErrorText, whyText } from "../progressView.js"
-import { doneLine, foldMarks, markDrift, markPlace, markTap, panelMeta, type Drift, type Left, type LinkOut, type MarkKind, type NowPart, type ProjectProgress, type Spot, type StepDetail } from "./shellProgress.js"
+import { doneLine, foldMarks, markDrift, markTap, panelMeta, type Drift, type Left, type LinkOut, type MarkKind, type NowPart, type ProjectProgress, type Spot, type StepDetail } from "./shellProgress.js"
+import type { Room } from "./markPlaces.js"
+import { useMarkPlaces } from "./useMarkPlaces.js"
 import "./shellProgress.css"
 
 // Project progress in the shell view: marks round the drawing, and a tapped project's parts in the cards' place.
@@ -420,6 +422,8 @@ const driftStyle = (drift: Drift): CSSProperties => ({ "--d": `${drift.px}px`, "
 interface Props {
   projects: readonly ProjectProgress[]
   spot: Spot
+  // The free height round the drawing, for the marks.
+  room: Room
   // Marks shown before the rest fold.
   max: number
   picked: string | null
@@ -434,7 +438,7 @@ interface Props {
   actions: StepActions
 }
 
-export function ShellProgress({ projects, spot, max, picked, maxH, onPick, onHeight, onOpen, onCard, actions }: Props) {
+export function ShellProgress({ projects, spot, room, max, picked, maxH, onPick, onHeight, onOpen, onCard, actions }: Props) {
   const marks = foldMarks(projects, max)
   const project = picked === null || picked === FOLD_ID ? undefined : projects.find((one) => one.id === picked)
   const open = project !== undefined || (picked === FOLD_ID && marks.foldLabel !== null)
@@ -472,21 +476,42 @@ export function ShellProgress({ projects, spot, max, picked, maxH, onPick, onHei
       jumped.current = null
       onPick(picked === FOLD_ID ? null : FOLD_ID)
     } }]),
-  ]
+  ].map((mark, index) => ({ ...mark, drift: markDrift(mark.kind, index) }))
+  const { probe, places } = useMarkPlaces(
+    items.map(({ id, name, short, drift }) => ({ id, name, short, fold: id === FOLD_ID, drift: drift?.px ?? 0 })),
+    spot,
+    room,
+  )
   return (
     <>
+      <div ref={probe} className="sp-probe" aria-hidden="true">
+        <span className="sp-o-text">
+          <b />
+          <span />
+        </span>
+        <span className="sp-probe-all">
+          {items.map((mark) => (
+            <span key={mark.id} className="sp-o-text">
+              <b>{mark.name}</b>
+              <span>{mark.short}</span>
+            </span>
+          ))}
+        </span>
+      </div>
       <ul className="sp-orbit" data-paused={open ? "1" : undefined} aria-label="Projects">
-        {items.map((mark, index) => {
-          const at = markPlace(index, spot, items.length)
-          const drift = markDrift(mark.kind, index)
+        {items.map((mark) => {
+          // Not measured yet: its place comes before the paint.
+          const at = places.get(mark.id)
+          if (at === undefined) return null
+          const { drift } = mark
           return (
             <li key={mark.id} className={`sp-${mark.kind}${at.left ? " left" : ""}${picked === mark.id ? " picked" : ""}${mark.id === FOLD_ID ? " fold" : ""}`} style={{ left: at.x, top: at.y }}>
               <button type="button" aria-label={`${mark.name}: ${mark.short}`} aria-expanded={mark.kind === "needs" && mark.id !== FOLD_ID ? undefined : picked === mark.id} onClick={mark.tap}>
                 <span className="sp-dx" data-drift={drift === null ? undefined : "1"} style={drift === null ? undefined : driftStyle(drift)}>
                   <span className="sp-dy">
                     <Glyph kind={mark.kind} />
-                    <span className="sp-o-text">
-                      <b>{mark.name}</b>
+                    <span className="sp-o-text" style={{ maxWidth: at.width }}>
+                      <b {...(at.lines === null ? {} : { className: at.lines === 1 ? "cut one" : "cut", style: { WebkitLineClamp: at.lines } })}>{mark.name}</b>
                       <span>{mark.short}</span>
                     </span>
                   </span>

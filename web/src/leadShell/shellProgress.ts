@@ -305,32 +305,6 @@ export function markTap(project: Pick<ProjectProgress, "id" | "kind" | "cards">,
   return project.kind === "needs" && project.cards > 0 && jumped !== project.id ? { kind: "card", spaceId: project.id } : { kind: "panel", id: project.id }
 }
 
-// Upper left, upper right, lower right, middle left, lower left, middle right: degrees round the drawing.
-const SLOTS = [-140, -40, 40, 180, 140, 0]
-
-// More than six marks: rows down both sides, the most urgent on top, each row following the drawing's edge.
-const ROW = 46
-// The words are about 32 px tall: their nearest edge stays outside the ring.
-const HALF_WORDS = 16
-
-function rowPlace(index: number, count: number, spot: Spot): { x: number; y: number; left: boolean } {
-  const rows = Math.ceil(count / 2)
-  const ring = spot.r * 1.22
-  const pitch = Math.max(ROW, (1.7 * ring) / (rows - 1))
-  const dy = (Math.floor(index / 2) - (rows - 1) / 2) * pitch
-  const near = Math.max(0, Math.abs(dy) - HALF_WORDS)
-  const x = Math.max(ring * 0.35, Math.sqrt(Math.max(0, ring * ring - near * near)))
-  const left = index % 2 === 0
-  return { x: spot.cx + (left ? -x : x), y: spot.cy + dy, left }
-}
-
-export function markPlace(index: number, spot: Spot, count = 0): { x: number; y: number; left: boolean } {
-  if (count > SLOTS.length) return rowPlace(index, count, spot)
-  const angle = ((SLOTS[index % SLOTS.length] ?? 0) * Math.PI) / 180
-  const r = spot.r * 1.22
-  return { x: spot.cx + r * Math.cos(angle), y: spot.cy + r * Math.sin(angle), left: Math.cos(angle) < 0 }
-}
-
 // How far a mark drifts from its place, px each way. What needs the owner, and what is stuck, stays still.
 const DRIFT: Record<MarkKind, number> = { needs: 0, stuck: 0, running: 6, idle: 2, unfinished: 2 }
 

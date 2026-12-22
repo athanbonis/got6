@@ -3,7 +3,7 @@ import type { Decision } from "../../src/shared/leadDesk.js"
 import type { PlanItem } from "../../src/shared/leadPlan.js"
 import type { Agent, FinishedJob, PendingPermission, Space, SpacePr } from "../../src/shared/types.js"
 import { cardOrFirst, deckIdOfKey, firstCardIn, type DeckItem } from "../../web/src/deckCards.js"
-import { cardsBySpace, doneLine, drawingSpot, foldMarks, leftShort, markDrift, MAX_MARKS, MAX_MARKS_WIDE, markPlace, markTap, panelMeta, projectProgress, type ProjectProgress } from "../../web/src/leadShell/shellProgress.js"
+import { cardsBySpace, doneLine, drawingSpot, foldMarks, leftShort, markDrift, MAX_MARKS, MAX_MARKS_WIDE, markTap, panelMeta, projectProgress, type ProjectProgress } from "../../web/src/leadShell/shellProgress.js"
 import { spaceRows } from "../../web/src/shell/shellSpaceRows.js"
 
 const agent = (paneId: string, workspaceId: string, extra: Partial<Agent> = {}): Agent => ({ paneId, tabId: "t", workspaceId, name: paneId, agentType: "claude", status: "idle", sessionId: null, cwd: "/x", managed: true, gone: false, subagents: [], usage: null, delegate: false, model: null, avatar: null, ...extra })
@@ -162,15 +162,10 @@ test("waiting row jump: the deck pages to that row's own card, else the project'
   expect(cardOrFirst([...cards, askCard], deckIdOfKey("ask-k1"), "a", new Set(["p9"]))).toBe("ask-k1")
 })
 
-test("marks sit round the drawing and follow it as it shrinks", () => {
+test("the drawing's spot follows it as it shrinks", () => {
   const spot = drawingSpot({ w: 400, h: 700 }, { w: 400, h: 400 }, { scale: 0.5, shift: -100 })
   expect(spot.cx).toBe(200)
   expect(spot.cy).toBe(250)
-  const left = markPlace(0, spot)
-  const right = markPlace(1, spot)
-  expect(left.left).toBe(true)
-  expect(right.left).toBe(false)
-  expect(left.y).toBeLessThan(spot.cy)
 })
 
 test("a gate step nothing holds back waits on the owner: approve and skip show on it", () => {
@@ -259,19 +254,6 @@ test("Finished takes the mark off until a new PR, an agent or a plan comes", () 
   expect(progress([space("a", { prs: [...prs, pr(2, "draft")], finish })], [])[0]).toMatchObject({ kind: "unfinished", short: "PR in draft" })
   expect(progress([space("a", { prs, finish })], [agent("p1", "a", { status: "working" })])[0]).toMatchObject({ kind: "running" })
   expect(progress([space("a", { prs, finish, plan: plan(step("Start", "open")) })], [])[0]).toMatchObject({ kind: "idle" })
-})
-
-test("eight to eleven marks sit in rows that clear each other and the drawing", () => {
-  const spot = { cx: 195, cy: 300, r: 100 }
-  for (const count of [7, 8, 10, 11]) {
-    const places = Array.from({ length: count }, (_, i) => markPlace(i, spot, count))
-    for (const side of [true, false]) {
-      const ys = places.filter((place) => place.left === side).map((place) => place.y)
-      ys.slice(1).forEach((y, i) => expect(y - ys[i]!).toBeGreaterThanOrEqual(46))
-    }
-    // The words' nearest edge (16 px up or down) is outside the drawing.
-    for (const place of places) expect(Math.hypot(place.x - spot.cx, Math.max(0, Math.abs(place.y - spot.cy) - 16))).toBeGreaterThan(spot.r)
-  }
 })
 
 test("queued messages, follow-ups, waiting rows and done jobs come with their project", () => {
