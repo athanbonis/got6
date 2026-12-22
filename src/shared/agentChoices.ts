@@ -70,6 +70,7 @@ const FEATURE_WORDS: Readonly<Record<KindFeature, string>> = {
   autoHandover: "auto handover",
   stepList: "the step list",
   chrome: "Chrome",
+  artifacts: "claude.ai artifacts",
 }
 
 const HELD_LEAD = "As the lead it asks you before most commands and can't edit files yet, and it reads files only through Got6."

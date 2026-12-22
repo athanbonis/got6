@@ -9,6 +9,7 @@ Allow / Deny takes only the owner's page session. The hook token, a run's MCP to
 - `server/permissionRoutes.test.ts`: "answering needs the session: no cookie, a foreign page or the run's token are refused"; "Allow / Deny never takes the hook token or a run token, and refuses the lead's in-process calls"
 - `server/leadTools.test.ts`: "the lead's tools, the space tools last; nothing that approves or merges"
 - `web/phoneLayout.test.ts`: "Allow is off in both places until the whole command was on screen; Deny never waits"
+- claude.ai artifacts pre-allow only the `claude-artifacts` server, and deleting an artifact still comes to the owner: `server/claudeArtifacts.test.ts`: "an agent run gets the env var, enableArtifact and only the artifacts server pre-allowed; no --tools and no --strict-mcp-config"; "delete_artifact goes to the owner as an ordinary ask, its title first"
 
 ## 2. A request nobody answers is a deny
 

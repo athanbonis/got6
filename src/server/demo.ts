@@ -158,6 +158,7 @@ function seedMessages(now: number, transcriptPath: string): Message[] {
         "The cron job has no owner listed, so nobody has signed off on moving it yet.",
         "Nothing is changed yet; this is only the plan.",
       ].join("\n"),
+      artifacts: [{ url: "https://claude.ai/artifact/queue-move-plan", title: "Queue move plan", verb: "created" }],
     },
     { ...from("w2:p1", "planner", 3), kind: "prompt", text: "Looks good. The data team owns the cron job, go ahead.", queued: true },
     { ...from("w3:p1", "ui-polish", 95), kind: "prompt", text: "The dark theme buttons are hard to read. Fix the contrast.", queued: false },

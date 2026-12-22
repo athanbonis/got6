@@ -249,6 +249,7 @@ import { registerArtifactRoutes } from "../agentTools/artifactRoutes.js"
 import { isNotebookReply, notebookFromReply, sessionStartedAt } from "../handover/handoverText.js"
 import { PAUSED_TEXT } from "../lead/leadTools.js"
 import { agentConnectorsText, connectorsLine } from "../lead/leadConnectors.js"
+import { artifactsStatusText, recentArtifactLinks } from "../../shared/artifactLinks.js"
 import { accountsLine, spaceAccountText, type LeadAccountKind } from "../lead/leadAccounts.js"
 import { LEAD_HEADER } from "../core/leadHeader.js"
 import { memorySpaceDecisions, type SpaceDecisions } from "../spaces/spaceDecisions.js"
@@ -754,7 +755,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             spaceInfo: (space) => ({ repo: repoStatus(space), topic: spaceHomes.about(space).topic, prs: spaceStatus.known(space), account: deps.accounts ? spaceAccountText(leadAccountKinds(), (kind) => deps.accounts?.spaceChoice(space, kind) ?? null) : "" }),
             agentInfo: (agent) => {
               const pr = agentPrs.get(agent.cwd) ?? null
-              return { pr: pr === null ? null : `#${pr.number} ${pr.url}${pr.isDraft ? " (draft)" : ""}`, context: usage.usage(agent.paneId, agent.sessionId)?.contextPercent ?? null, limit: limitWaits.view(agent.paneId), connectors: agentConnectorsText(adapterFor(agent.agentType)?.connections ?? null, deps.connections?.of(agent.paneId) ?? null) }
+              return { pr: pr === null ? null : `#${pr.number} ${pr.url}${pr.isDraft ? " (draft)" : ""}`, context: usage.usage(agent.paneId, agent.sessionId)?.contextPercent ?? null, limit: limitWaits.view(agent.paneId), connectors: agentConnectorsText(adapterFor(agent.agentType)?.connections ?? null, deps.connections?.of(agent.paneId) ?? null), artifacts: artifactsStatusText(recentArtifactLinks(store.all().flatMap((message) => (message.kind === "reply" && message.paneId === agent.paneId && message.artifacts !== undefined ? [message] : [])))) }
             },
             accounts: () => accountsLine(leadAccountKinds()),
             connectors: () => connectorsLine({ lead: { off: deps.connections?.leadOff() ?? null, found: (() => { const lead = deps.leadDesk?.data().paneId ?? null; return lead === null ? null : (deps.connections?.of(lead) ?? null) })() }, kinds: connectionAdapters().map((adapter) => ({ facts: adapter.facts })) }),

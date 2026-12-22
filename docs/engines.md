@@ -276,6 +276,19 @@ Unconfirmed (the docs do not say; taken from the public ACP spec or guessed):
 - That Ask also holds for tools Grok runs itself. MCP tools in the user's own Grok config are not restricted by Ask (the docs say so); a write through one that reports a read kind would not be caught.
 - That `--no-auto-update` is accepted by `agent stdio` (not passed). Exit codes, and what Grok does on a permission request in headless use.
 
+## Artifacts
+
+Claude agents can create and update claude.ai artifacts (Settings > Claude > "claude.ai artifacts", on by default). Code: `src/server/engine/claude/claudeArtifacts.ts`, `src/shared/artifactLinks.ts`.
+
+- Three switches, tried on Claude Code 2.1.355: the environment variable `CLAUDE_CODE_ARTIFACT=1`, `enableArtifact: true` in the run's inline `--settings`, and the Artifact tool in the tool set. Got6 passes no `--tools`, so the default set already holds it; `--tools default,Artifact` drops every built-in tool, so it is never used. Together they add an MCP server named `claude-artifacts` with tools such as `publish_files`, `publish_version`, `list_artifacts` and `delete_artifact`.
+- `CLAUDE_CODE_ARTIFACT` is not documented. A release can rename or drop it; agents then simply have no artifacts, and the first run says so once.
+- Only agent runs: never the lead, never a read-only job. `--allowedTools mcp__claude-artifacts` pre-allows that server only; the owner's other claude.ai connectors ask as before. Agent runs never get `--strict-mcp-config`, which would drop the server.
+- `delete_artifact` asks even when allowed, so it comes to the owner as an ordinary Allow / Deny card (its title first). Nothing is approved blindly.
+- Only on a claude.ai login. Off, with the reason in Settings, when Got6's environment has `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, a cloud provider switch or `CLAUDE_CODE_DISABLE_ARTIFACT`, and for agents on an API provider. Org policy and the owner's own Claude settings (`enableArtifact: false`) can also turn it off; Got6 never reads those, so it learns it from the run: when `system/init` lists no `claude-artifacts` server, the agent's chat gets one note and Settings shows the reason.
+- The artifact goes to the account of the run's `CLAUDE_CONFIG_DIR`: the space's account.
+- `publish_files` reads files only inside the run's folder or an `--add-dir` folder.
+- A `publish_files` or `publish_version` result whose `url` is a `https://claude.ai/artifact/<id>` page becomes a link card under the agent's reply ("Created" for version 1, else "Updated"; never "published": it stays private until shared from its page). The links are stored on the reply (`artifacts`), and the lead's `status` lists each agent's latest three.
+
 ## Model switch
 
 An agent's model can be switched whenever it is not running a turn (no turn, no sub-agents, nothing being written). Got6 saves the chosen model and ends the idle agent's process; its next message resumes the session with `--model`. Nothing is typed into the agent. While a turn runs the switch is disabled: "Switch when it's idle". A message sent while the switch is being applied is refused, never written to the old process. The agent's tag shows the chosen model until the agent reports it.
@@ -377,6 +390,7 @@ Settings shows only the settings an installed agent has. This table says what th
 | Keep-going rule in its prompt | yes | no | no | no | no |
 | Step list for Progress | yes | no | no | no | no |
 | Sub-agent model, helper cap, cache time, Chrome | yes | no | no | no | no |
+| claude.ai artifacts | yes | no | no | no | no |
 
 Without a model choice the agent uses its own default. Without Got6 tools it asks you in its replies. Without a context size there is no auto handover; a manual handover still works. Without a step list Progress shows "No step list yet". Claude makes its own worktree; Got6 makes one for the others.
 

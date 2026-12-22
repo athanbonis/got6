@@ -459,3 +459,8 @@
   line-height: 17px;
   vertical-align: 1px;
 }
+
+/* A claude.ai artifact link card (ClaudeArtifactChip.tsx): a link that looks like the other chips. */
+a.preview-chip {
+  text-decoration: none;
+}

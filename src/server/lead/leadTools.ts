@@ -138,6 +138,8 @@ export interface AgentInfo {
   limit?: { at: string | null } | null
   // " · connectors: Slack, Gmail" from the agent's own latest report (leadConnectors.ts); absent or "" shows nothing.
   connectors?: string
+  // " · claude.ai artifacts (private until shared): Title https://claude.ai/artifact/x (created)" from its replies; absent or "" shows nothing.
+  artifacts?: string
 }
 
 function spaceInfoText(info: SpaceInfo | undefined): string {
@@ -149,7 +151,7 @@ function spaceInfoText(info: SpaceInfo | undefined): string {
 
 function agentInfoText(info: AgentInfo | undefined): string {
   if (info === undefined) return ""
-  return `${info.pr === null ? "" : ` · PR ${info.pr}`}${info.context === null ? "" : ` · context ${Math.round(info.context)}%`}${limitText(info.limit)}${info.connectors ?? ""}`
+  return `${info.pr === null ? "" : ` · PR ${info.pr}`}${info.context === null ? "" : ` · context ${Math.round(info.context)}%`}${limitText(info.limit)}${info.connectors ?? ""}${info.artifacts ?? ""}`
 }
 
 function limitText(limit: AgentInfo["limit"]): string {

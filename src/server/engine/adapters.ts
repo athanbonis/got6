@@ -42,6 +42,7 @@ import type { BuiltInId } from "../../shared/presets.js"
 import type { Role } from "../../shared/roleModels.js"
 import { createModelList, type ModelList } from "./modelList.js"
 import { claudeFamilyOf, loadClaudeModelIds, newestPerFamily } from "./claude/claudeModels.js"
+import { artifactsOffNow, artifactsSeen } from "./artifactsSeen.js"
 // The picker's provider places, for engine/placeRoutes.ts.
 export { checkModelId, defaultLabel, PROVIDER_PLACE, providerHidden, type ProviderType } from "./claude/claudeProviders.js"
 
@@ -400,7 +401,7 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
       integrationArgs: claudeIntegrationArgs,
       integrationArgsHelp: CLAUDE_INTEGRATION_HELP,
       contextMeter: claudeContextMeter,
-      honours: ["subagentModel", "helperCap", "cacheTtl", "keepGoing", "autocompact", "autoHandover", "stepList", "chrome"],
+      honours: ["subagentModel", "helperCap", "cacheTtl", "keepGoing", "autocompact", "autoHandover", "stepList", "chrome", "artifacts"],
     },
   ],
   [
@@ -783,6 +784,7 @@ export function kindFacts(): Record<string, KindFacts> {
       images: adapter.withImages !== undefined || adapter.imagesApart === true,
       got6Tools: hasGot6Tools(kind),
       honours: [...(adapter.honours ?? [])],
+      ...(adapter.headless?.artifacts ? { artifactsOff: artifactsOffNow(adapter.headless.artifacts.offReason(process.env), artifactsSeen(kind), adapter.headless.artifacts.missingNote) } : {}),
     }
     return [[kind, facts]]
   }))

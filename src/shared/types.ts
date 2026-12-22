@@ -1,3 +1,4 @@
+import type { ArtifactLink } from "./artifactLinks.js"
 import type { RecordCheck } from "./recordCheck.js"
 import type { AttachedFile } from "./attachedFiles.js"
 import type { SpendCapCard } from "./spendCap.js"
@@ -246,7 +247,8 @@ export type Message =
   // spaces: ids of the spaces the lead's tool calls touched in the turn this reply ends, reads included; older replies have none (the chat then falls back to the Done feed).
   // updated: chips an earlier message in the chat showed (as they open) for files this turn wrote; shown again under the reply, marked.
   // quiet: the lead's marker alone, answering only Got6's notes (src/shared/quietReply.ts): kept, never shown in chat. heard: what those notes said (quietHeard).
-  | (MessageBase & { kind: "reply"; text: string; transcriptPath: string; replyTo?: string; sessionId?: string; interim?: boolean; activity?: string; quiet?: boolean; heard?: string; spaces?: string[]; checked?: RecordCheck; updated?: string[] })
+  // artifacts: claude.ai artifacts the turn created or updated (Claude agents); shown as link cards under the reply.
+  | (MessageBase & { kind: "reply"; text: string; transcriptPath: string; replyTo?: string; sessionId?: string; interim?: boolean; activity?: string; quiet?: boolean; heard?: string; spaces?: string[]; checked?: RecordCheck; updated?: string[]; artifacts?: ArtifactLink[] })
   | (MessageBase & { kind: "blocked" })
 
 export type ReactionEmoji = "👍" | "✅"
@@ -494,7 +496,7 @@ export interface AgentHelper {
 }
 
 // Got6 features an agent kind takes part in, beyond what every kind gets.
-export const KIND_FEATURES = ["subagentModel", "helperCap", "cacheTtl", "keepGoing", "autocompact", "autoHandover", "stepList", "chrome"] as const
+export const KIND_FEATURES = ["subagentModel", "helperCap", "cacheTtl", "keepGoing", "autocompact", "autoHandover", "stepList", "chrome", "artifacts"] as const
 export type KindFeature = (typeof KIND_FEATURES)[number]
 
 // What one agent kind can do, read from its adapter, for the Settings page.
@@ -511,4 +513,6 @@ export interface KindFacts {
   images: boolean
   got6Tools: boolean
   honours: KindFeature[]
+  // Kinds with claude.ai artifacts: why its agents have none now, in plain words; null when they get them.
+  artifactsOff?: string | null
 }

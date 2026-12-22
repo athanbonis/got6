@@ -18,6 +18,7 @@ import { refusalEvents, rememberRefusal, withAutoAnswers } from "./refusals.js"
 import { claudeInstallHint, claudeLaunch } from "./claudeLaunch.js"
 import { claudeAllowRule, claudeAllowRuleArgs } from "./allowRule.js"
 import { compactHookSettings, DEFAULT_HOOK_SCRIPTS, deniedHookSettings, queueHookSettings, worktreeHookSettings, type HookScripts } from "./installHook.js"
+import { artifactEvents, artifactsServerEvent, CLAUDE_ARTIFACT_ENV, CLAUDE_ARTIFACTS_MISSING_NOTE, claudeArtifactArgs, claudeArtifactsOffReason, rememberPublishCalls } from "./claudeArtifacts.js"
 import { LEAD_TOOL_NAMES, mcpToolName, PERMISSION_MCP_SERVER, PERMISSION_MCP_TOOL, PRE_ALLOWED_AGENT_TOOLS, WORKTREE_MCP_TOOL } from "../toolNames.js"
 
 // Claude Code in print mode, reading and writing newline-delimited JSON. Flags: https://code.claude.com/docs/en/cli-reference
@@ -708,7 +709,7 @@ function lineEvents(line: Record<string, unknown>): HeadlessEvent[] {
     const commands: HeadlessEvent[] = Array.isArray(line.slash_commands) ? [{ kind: "commands", model, names: line.slash_commands.filter((name): name is string => typeof name === "string") }] : []
     // The agent's own start-up report of its MCP servers, cut down to sources here so no server name travels on.
     // Through an API provider the claude.ai connectors do not work (assumed), so `own` leaves them out.
-    const connectors: HeadlessEvent[] = Array.isArray(line.mcp_servers) ? connectorEvents(line.mcp_servers) : []
+    const connectors: HeadlessEvent[] = Array.isArray(line.mcp_servers) ? [...connectorEvents(line.mcp_servers), artifactsServerEvent(line.mcp_servers)] : []
     return [session, ...commands, ...connectors]
   }
   if (line.type === "system" && line.subtype === "permission_denied" && typeof line.tool_use_id === "string" && typeof line.tool_name === "string") {
@@ -863,7 +864,8 @@ export function readClaudeLine(raw: string): HeadlessLine {
   if (!isRecord(line)) return { events: [], steps: [] }
   rememberAgentCalls(line)
   rememberWriteCalls(line)
-  return { events: [...withAutoAnswers(lineEvents(line)), ...wroteEvents(line)], steps: lineSteps(line) }
+  rememberPublishCalls(line)
+  return { events: [...withAutoAnswers(lineEvents(line)), ...wroteEvents(line), ...artifactEvents(line)], steps: lineSteps(line) }
 }
 
 // Permission prompts go to an MCP tool on Got6's local endpoint: https://code.claude.com/docs/en/cli-reference (--permission-prompt-tool)
@@ -877,7 +879,7 @@ function wholeText(text: string): string {
   return trimmed.length > MAX_DESCRIPTION ? `${trimmed.slice(0, MAX_DESCRIPTION)}\n[cut: ${trimmed.length} characters in all; Deny if unsure]` : trimmed
 }
 // The input field that best says what a call does, by how common tools name it.
-const DESCRIBING_FIELDS = ["command", "file_path", "notebook_path", "path", "url", "pattern", "query", "description", "prompt"]
+const DESCRIBING_FIELDS = ["command", "file_path", "notebook_path", "path", "url", "pattern", "query", "description", "prompt", "artifact_title"]
 
 export function claudePermissionConfig(url: string, token: string, timeoutMs: number): string {
   return JSON.stringify({ mcpServers: { [PERMISSION_MCP_SERVER]: { type: "http", url, headers: { Authorization: `Bearer ${token}` }, timeout: timeoutMs } } })
@@ -955,6 +957,7 @@ export const CLAUDE_HEADLESS = {
   takesGuidance: true,
   tokenEnv: claudeTokenEnv,
   trimsLead: true,
+  artifacts: { args: claudeArtifactArgs, env: CLAUDE_ARTIFACT_ENV, offReason: claudeArtifactsOffReason, missingNote: CLAUDE_ARTIFACTS_MISSING_NOTE },
   accountEnv: claudeAccountEnv,
   defaultAccountFolder: claudeConfigDir,
   login: CLAUDE_LOGIN,
