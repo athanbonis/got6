@@ -213,7 +213,7 @@ test("the lead's tools cannot use it; bad picks are refused", async () => {
 test("an agent's place now: its pick, a queued switch, and whether it is mid-turn", async () => {
   await settings.setModel(ALPHA, "claude-sonnet-5-5")
   const alpha = await app.inject({ method: "GET", url: `/api/agents/${encodeURIComponent("w1:p1")}/place`, headers: COOKIE })
-  expect(alpha.json()).toEqual({ current: { kind: "claude", provider: null, model: "claude-sonnet-5-5", effort: null }, modelLabel: "Sonnet 5.5", queued: null, lead: false, busy: false })
+  expect(alpha.json()).toEqual({ current: { kind: "claude", provider: null, model: "claude-sonnet-5-5", effort: null }, modelLabel: "Sonnet 5.5", queued: null, queuedAccount: null, lead: false, busy: false, accounts: null })
   await put(BETA, { kind: "codex", when: "after-turn" })
   const beta = await app.inject({ method: "GET", url: `/api/agents/${encodeURIComponent("w1:p2")}/place`, headers: COOKIE })
   expect(beta.json()).toMatchObject({ queued: { kind: "codex" }, busy: true })

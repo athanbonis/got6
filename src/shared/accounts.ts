@@ -30,9 +30,10 @@ export function checkAccountLabel(value: unknown, taken: readonly string[]): str
   return label
 }
 
-// Agent choice, else the space's home account (USUAL_LOGIN: the usual login), else the kind's default, else the usual login (null). The lead ignores
-// the space's choice but follows the default. usable says whether an id can still start new work (a removed one cannot).
+// Agent choice (USUAL_LOGIN: the usual login), else the space's home account (USUAL_LOGIN too), else the kind's default, else the usual login (null).
+// The lead ignores the space's choice but follows the default. usable says whether an id can still start new work (a removed one cannot).
 export function resolveAccountId(pick: { agent: string | null; space: string | null; global?: string | null; lead?: boolean }, usable: (id: string) => boolean): string | null {
+  if (pick.agent === USUAL_LOGIN) return null
   if (pick.agent !== null && usable(pick.agent)) return pick.agent
   if (pick.lead !== true && pick.space === USUAL_LOGIN) return null
   if (pick.lead !== true && pick.space !== null && usable(pick.space)) return pick.space
@@ -137,4 +138,24 @@ export interface FoundFolder {
   folder: string
   // The name to prefill, from the part after the prefix ("smt").
   label: string
+}
+
+// The model picker's account row for one agent (or the lead): its kind's accounts, the usual login first as USUAL_LOGIN.
+// Ids here are USUAL_LOGIN or an account id, never null. Shown only with 2 or more.
+export interface AccountChoiceView {
+  list: { id: string; label: string }[]
+  // The kind's default for new starts.
+  defaultId: string
+  // The account it runs on now (its started account; before its first run, the one it would start on).
+  current: string
+  // What it gets with no pick of its own: its space's account, else the default (the lead: the default).
+  inherited: string
+  // The agent's space and the account it uses; absent for the lead.
+  space?: { name: string; accountId: string }
+}
+
+// The pick to save for a chosen account: none when it is what the agent would get anyway, so it keeps following its
+// space (the lead: the default in Settings).
+export function pickToSave(view: Pick<AccountChoiceView, "inherited">, chosen: string): string | null {
+  return chosen === view.inherited ? null : chosen
 }

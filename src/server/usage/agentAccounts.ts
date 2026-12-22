@@ -1,8 +1,9 @@
 import path from "node:path"
+import { resolveAccountId } from "../../shared/accounts.js"
 import type { AccountsStore } from "./accountsStore.js"
 
 // Which login an agent really runs on, for the Usage tab. Taken from the account the agent was started with (its pinned
-// CLAUDE_CONFIG_DIR), not from the space setting, and compared with what its space (or the default) would pick now.
+// CLAUDE_CONFIG_DIR), not from the space setting, and compared with what its own pick, its space or the default would pick now.
 
 export const USUAL_LOGIN = "Usual login"
 
@@ -18,7 +19,7 @@ export interface AgentAccountView {
   expected: string | null
 }
 
-type Reads = Pick<AccountsStore, "kind" | "folderOf" | "hasStarted" | "startedAccount" | "spaceChoice">
+type Reads = Pick<AccountsStore, "kind" | "folderOf" | "hasStarted" | "startedAccount" | "spaceChoice"> & Partial<Pick<AccountsStore, "pickOf">>
 
 export interface AgentAccountInput {
   kind: string
@@ -43,10 +44,10 @@ export function agentAccount(input: AgentAccountInput, store: Reads, usualFolder
   const id = actual?.id ?? null
   const label = actual?.label ?? USUAL_LOGIN
   const folder = id === null ? usualFolder : (store.folderOf(kind, id) ?? usualFolder)
-  // What its space is set to (the lead ignores the space), else the kind's default, else the usual login.
+  // Its own pick from the model picker, else what its space is set to (the lead ignores the space), else the kind's default,
+  // else the usual login.
   const live = (candidate: string): boolean => k.accounts.some((a) => a.id === candidate)
-  const spaceId = input.lead ? null : store.spaceChoice(input.space, kind)
-  const wanted = spaceId !== null && live(spaceId) ? spaceId : k.defaultId !== null && live(k.defaultId) ? k.defaultId : null
+  const wanted = resolveAccountId({ agent: store.pickOf?.(agent, kind) ?? null, space: input.lead ? null : store.spaceChoice(input.space, kind), global: k.defaultId, lead: input.lead }, live)
   const differs = wanted !== id
   const expected = !differs ? null : wanted === null ? USUAL_LOGIN : (k.accounts.find((a) => a.id === wanted)?.label ?? null)
   return { label, folder: shortFolder(folder, homedir), isDefault: id === (k.defaultId !== null && live(k.defaultId) ? k.defaultId : null), differs, expected }

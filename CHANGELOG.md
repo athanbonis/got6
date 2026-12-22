@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New
+
+- Model picker: with more than one Claude account, an Account row under Claude login picks the account for that agent alone, or for the lead. The default and the space's account are marked. Switching account starts a fresh session with a handover note, since each login keeps its own history; mid-turn it waits for the turn. Picking the space's account again (the default, for the lead) makes it follow that again. With one account the picker is unchanged.
+
 ### Fixed
 
 - Model picker: the picked effort shows a full outline, first and last segments too.

@@ -108,6 +108,9 @@ export interface PlaceSwitch {
   away?: { label: string; since: number }
   note: string
   failNote: string
+  // A move to another account of the kind's own login: the agent's own pick to save (null follows its space, or for the
+  // lead the default). Saved with the place, and put back when the start fails.
+  account?: { pick: string | null }
 }
 
 // building: Got6 builds the note itself (the agent is waiting); nothing was sent to the agent.

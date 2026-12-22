@@ -117,6 +117,7 @@ import { signInShell } from "../../shared/accounts.js"
 import type { TerminalResult } from "../shell/terminalWindow.js"
 import type { AccountsStore } from "../usage/accountsStore.js"
 import { agentAccount, type AgentAccountView } from "../usage/agentAccounts.js"
+import { accountChoiceView } from "../usage/accountChoice.js"
 import { ownLoginFacts } from "./ownLoginFacts.js"
 import { shownAccounts } from "../usage/shownAccounts.js"
 import { resolveLeadEngine, type LeadFacts } from "../settings/leadEngine.js"
@@ -1500,7 +1501,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     await settings.setModel(agent, plan.provider === null ? plan.model : null)
     await settings.setEffort(agent, plan.effort)
     if (lead && deps.leadEngine) await deps.leadEngine.store.set({ kind: plan.kind, provider: plan.provider, model: plan.model, ...(plan.effort === null ? {} : { effort: plan.effort }) })
+    const key = { paneId: agent.paneId, name: agent.name }
+    const pickWas = plan.account === undefined ? null : (deps.accounts?.pickOf(key, agent.agentType) ?? null)
+    if (plan.account !== undefined && !(await deps.accounts?.setPick(key, agent.agentType, plan.account.pick))) return null
     return async () => {
+      if (plan.account !== undefined) await deps.accounts?.setPick(key, agent.agentType, pickWas)
       await deps.providers?.switchAgent(agent, was.provider, was.providerModel)
       await settings.setModel(agent, was.model)
       await settings.setEffort(agent, was.effort)
@@ -1547,6 +1552,14 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     leadPicked: async (pick) => {
       if (deps.leadEngine) await deps.leadEngine.store.set({ kind: pick.kind, provider: pick.provider, model: pick.model, ...(pick.effort === null ? {} : { effort: pick.effort }) })
     },
+    ...(deps.accounts
+      ? {
+          accounts: (agent, lead) => {
+            const space = poller.current()?.spaces.find((one) => one.id === agent.workspaceId)
+            return deps.accounts && space ? accountChoiceView({ kind: agent.agentType, agent: { paneId: agent.paneId, name: agent.name }, space, lead }, deps.accounts) : null
+          },
+        }
+      : {}),
   })
   placeSwitches.register(app)
   poller.onTick?.((snapshot) => placeSwitches.check(snapshot))

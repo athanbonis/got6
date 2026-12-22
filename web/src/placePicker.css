@@ -291,3 +291,27 @@
   position: relative;
   z-index: 1;
 }
+/* The Claude login's account row, inside "Where it runs". */
+.mp-account {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.mp-sublabel {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.mp-account-note {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--needs-line);
+  border-radius: 10px;
+  background: var(--needs-soft);
+}

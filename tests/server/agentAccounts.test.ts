@@ -82,6 +82,19 @@ test("the lead ignores its space's setting and follows the default", async () =>
   expect(view(store, true)).toMatchObject({ label: USUAL_LOGIN, differs: false })
 })
 
+test("the lead's own pick from the model picker is what it should run on, not the default", async () => {
+  const store = open()
+  const studio = await store.add("claude", "studio")
+  store.folderFor({ kind: "claude", agent: AGENT, space: SPACE, lead: true, fresh: true })
+  await store.setPick(AGENT, "claude", studio!.id)
+  await store.settled()
+  // Still on the usual login until its next new session; that one starts on studio.
+  expect(view(store, true)).toMatchObject({ label: USUAL_LOGIN, differs: true, expected: "studio" })
+  store.folderFor({ kind: "claude", agent: AGENT, space: SPACE, lead: true, fresh: true })
+  await store.settled()
+  expect(view(store, true)).toMatchObject({ label: "studio", differs: false })
+})
+
 test("an added existing folder shows its own path", async () => {
   const store = openAccountsStore({ dir, enabled: () => true, newId: () => "accfold1", isFolder: async () => true, homedir: HOME, platform: "linux" })
   opened.push(store)

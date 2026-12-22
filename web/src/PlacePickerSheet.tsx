@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import type { AccountChoiceView } from "../../src/shared/accounts.js"
 import type { ModelOption } from "../../src/shared/types.js"
 import { samePlace, type PlacePick } from "../../src/shared/place.js"
+import { accountLabel } from "./accountPick.js"
+import { AccountRow } from "./AccountRow.js"
 import { BottomSheet } from "./BottomSheet.js"
 import { loadLiveModels, type LiveModel, type PlaceView } from "./placeApi.js"
 import { applyText, blockedText, checkedText, LIVE_SHOWN, modelRows, pickStep, placeBadge, tapApplies, type PickerMode } from "./placePick.js"
@@ -21,8 +24,11 @@ export interface PlacePickerProps {
   busy?: boolean
   // A line under the sheet: what the last tap did, or why it failed.
   status?: ReactNode
-  // Applies the pick; a tap applies it straight away (tap true) or the button does.
-  onApply: (pick: PlacePick, tap: boolean) => void
+  // Applies the pick; a tap applies it straight away (tap true) or the button does. account: another account of the
+  // kind's own login, when one was picked.
+  onApply: (pick: PlacePick, tap: boolean, account?: string) => void
+  // The kind's own login's accounts (2 or more), for a running agent or the lead; absent or null hides the row.
+  accounts?: AccountChoiceView | null
   // Sign in or set up a place that isn't ready; absent hides the button.
   onFix?: (place: PlaceView) => void
   onClose: () => void
@@ -43,11 +49,12 @@ function Chip({ label, on, off, missing = false, onClick }: { label: string; on:
 
 const placeOf = (places: readonly PlaceView[], pick: PlacePick): PlaceView | undefined => places.find((place) => samePlace(place, pick))
 
-export function PlacePickerSheet({ mode, title, places, start, initial, modelsFor, effortsFor, busy = false, status, onApply, onFix, onClose, foot, startLabel = null }: PlacePickerProps) {
+export function PlacePickerSheet({ mode, title, places, start, initial, modelsFor, effortsFor, busy = false, status, onApply, onFix, onClose, foot, startLabel = null, accounts = null }: PlacePickerProps) {
   const opener = useRef<HTMLElement>(null)
   const [pick, setPick] = useState<PlacePick>(initial ?? start)
   const [blocked, setBlocked] = useState<PlaceView | null>(null)
   const [search, setSearch] = useState("")
+  const [account, setAccount] = useState(accounts?.current ?? "")
   const [showAll, setShowAll] = useState(false)
   const [live, setLive] = useState<{ provider: string; models: LiveModel[]; checkedAt: number } | "failed" | null>(null)
   const place = placeOf(places, pick)
@@ -66,7 +73,10 @@ export function PlacePickerSheet({ mode, title, places, start, initial, modelsFo
     }
   }, [provider])
 
-  const step = mode === "agent" || mode === "lead" ? pickStep(start, pick) : "same"
+  // The account row belongs to the agent's own kind's login; another account is always a move (a fresh session).
+  const onLogin = accounts !== null && place !== undefined && place.provider === null && place.kind === start.kind
+  const accountMoved = accounts !== null && onLogin && account !== accounts.current
+  const step = accountMoved ? "move" : mode === "agent" || mode === "lead" ? pickStep(start, pick) : "same"
   const liveList = live !== null && live !== "failed" && live.provider === provider ? live.models : null
   const rows = place === undefined ? [] : modelRows(place, modelsFor(pick.kind), liveList, search, showAll, [pick.model, ...(samePlace(start, pick) ? [start.model] : [])], startLabel !== null && start.model !== null ? new Map([[start.model, startLabel]]) : undefined)
   const efforts = effortsFor(pick.kind)
@@ -81,12 +91,12 @@ export function PlacePickerSheet({ mode, title, places, start, initial, modelsFo
   }
   const tap = (next: PlacePick): void => {
     setPick(next)
-    const nextStep = mode === "agent" || mode === "lead" ? pickStep(start, next) : "same"
+    const nextStep = accountMoved ? "move" : mode === "agent" || mode === "lead" ? pickStep(start, next) : "same"
     if (tapApplies(mode, nextStep, busy)) onApply(next, true)
   }
 
   const fix = blocked === null ? null : blockedText(blocked)
-  const where = place?.label ?? pick.kind
+  const where = accountMoved && accounts !== null ? accountLabel(accounts, account) : (place?.label ?? pick.kind)
   const showButton = mode === "new" || mode === "default" || step === "move" || (busy && step === "same")
   const liveCount = liveList?.length
   const modelHead = provider === null ? null : live === "failed" ? "list not available now" : liveCount === undefined ? "loading the list" : `${liveCount} on ${where}, ${checkedText(Date.now(), (live as { checkedAt: number }).checkedAt)}`
@@ -102,6 +112,7 @@ export function PlacePickerSheet({ mode, title, places, start, initial, modelsFo
             ))}
           </div>
           {place && <p className="mp-detail muted small">{place.detail}</p>}
+          {accounts !== null && onLogin && <AccountRow view={accounts} picked={account} onPick={setAccount} />}
         </section>
 
         {blocked !== null && fix !== null && (
@@ -176,11 +187,11 @@ export function PlacePickerSheet({ mode, title, places, start, initial, modelsFo
         )}
 
         {status !== undefined && status !== null && <div className="mp-foot small" role="status">{status}</div>}
-        {foot}
+        {!accountMoved && foot}
 
         {showButton && (
           <div className="mp-actions">
-            <button type="button" className="btn primary" disabled={(mode === "agent" || mode === "lead") && step === "none"} onClick={() => onApply(pick, false)}>
+            <button type="button" className="btn primary" disabled={(mode === "agent" || mode === "lead") && step === "none"} onClick={() => onApply(pick, false, accountMoved ? account : undefined)}>
               {applyText(mode, step, busy, where)}
             </button>
           </div>

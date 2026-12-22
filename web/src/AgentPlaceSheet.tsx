@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import type { Agent, ModelOption } from "../../src/shared/types.js"
 import { samePlace, type PlacePick } from "../../src/shared/place.js"
 import { presetChoice } from "./agentControls.js"
+import { accountConfirmText, accountLabel, accountMovedText } from "./accountPick.js"
 import { Dialog } from "./Dialog.js"
 import { loadAgentPlace, loadPlaces, switchPlace, type AgentPlace, type PlaceView } from "./placeApi.js"
 import { moveConfirmText, placeSwitchErrorText, pickStep } from "./placePick.js"
@@ -29,6 +30,8 @@ export function AgentPlaceSheet({ agent, modelsFor, effortsFor, preset, onFix, o
   const [failed, setFailed] = useState(false)
   const [shown, setShown] = useState<Shown>(null)
   const [confirm, setConfirm] = useState<PlacePick | null>(null)
+  // The account a confirm is for; null when it is a place move.
+  const [toAccount, setToAccount] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
 
   useEffect(() => {
@@ -44,13 +47,25 @@ export function AgentPlaceSheet({ agent, modelsFor, effortsFor, preset, onFix, o
     }
   }, [agent.paneId])
 
-  const send = async (pick: PlacePick, undoTo: PlacePick | null): Promise<void> => {
+  const send = async (pick: PlacePick, undoTo: PlacePick | null, account?: string): Promise<void> => {
     if (now === null || sending) return
     setSending(true)
-    const result = await switchPlace(agent.paneId, agent.name, pick, now.busy)
+    const result = await switchPlace(agent.paneId, agent.name, pick, now.busy, account)
     setSending(false)
     if (!result.ok) return setShown({ text: placeSwitchErrorText(agent.name, result) })
     onSwitched()
+    const view = now.accounts ?? null
+    if (account !== undefined && view !== null) {
+      setConfirm(null)
+      setToAccount(null)
+      if (result.done === "queued") {
+        setNow({ ...now, queuedAccount: account })
+        return setShown({ text: `${agent.name} switches to ${accountLabel(view, account)} after this turn. Nothing is cut off.` })
+      }
+      // The sheet stays open on the new account and says what happened.
+      setNow({ ...now, current: pick, accounts: { ...view, current: account } })
+      return setShown({ text: accountMovedText(accountLabel(view, view.current), accountLabel(view, account)) })
+    }
     const label = places?.find((place) => samePlace(place, pick))?.label ?? pick.kind
     if (result.done === "queued") return setShown({ text: `${agent.name} switches after this turn. Nothing is cut off.` })
     if (result.done === "fresh" || result.done === "resume") return onClose()
@@ -58,8 +73,13 @@ export function AgentPlaceSheet({ agent, modelsFor, effortsFor, preset, onFix, o
     setShown(result.done === "none" ? null : { text: `Switched from the next message, same session, on ${label}.`, ...(undoTo === null ? {} : { undo: undoTo }) })
   }
 
-  const apply = (pick: PlacePick, tap: boolean): void => {
+  const apply = (pick: PlacePick, tap: boolean, account?: string): void => {
     if (now === null) return
+    if (account !== undefined) {
+      if (now.busy) return void send(pick, null, account)
+      setToAccount(account)
+      return setConfirm(pick)
+    }
     if (pickStep(now.current, pick) === "move" && !now.busy) return setConfirm(pick)
     void send(pick, tap ? now.current : null)
   }
@@ -77,6 +97,35 @@ export function AgentPlaceSheet({ agent, modelsFor, effortsFor, preset, onFix, o
     )
   }
   if (places === null || now === null) return null
+
+  const view = now.accounts ?? null
+  if (confirm !== null && toAccount !== null && view !== null) {
+    const to = accountLabel(view, toAccount)
+    const who = now.lead ? "the lead" : agent.name
+    const cancel = (): void => {
+      setToAccount(null)
+      setConfirm(null)
+    }
+    return (
+      <Dialog label={`Switch ${who} to ${to}?`} size="narrow" onClose={cancel}>
+        <h2 className="dialog-title">
+          Switch {who} to {to}?
+        </h2>
+        {accountConfirmText(agent.name, now.lead, accountLabel(view, view.current), to).map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+        {shown !== null && <p role="status">{shown.text}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="btn ghost" onClick={cancel} disabled={sending}>
+            Cancel
+          </button>
+          <button type="button" className="btn primary" disabled={sending} autoFocus onClick={() => void send(confirm, null, toAccount)}>
+            Switch
+          </button>
+        </div>
+      </Dialog>
+    )
+  }
 
   const target = confirm === null ? undefined : places.find((place) => samePlace(place, confirm))
   if (confirm !== null && target !== undefined) {
@@ -106,7 +155,7 @@ export function AgentPlaceSheet({ agent, modelsFor, effortsFor, preset, onFix, o
   const presetEffort = presetChoice(preset?.effort, effortsFor(opened.kind))
   const presetPick: PlacePick = { ...opened, ...(presetModel === null ? {} : { model: presetModel }), ...(presetEffort === null ? {} : { effort: presetEffort }) }
   const status =
-    shown === null ? (now.queued !== null ? `${agent.name} switches after this turn.` : null) : (
+    shown === null ? (now.queued !== null ? (view !== null && now.queuedAccount != null ? `${agent.name} switches to ${accountLabel(view, now.queuedAccount)} after this turn.` : `${agent.name} switches after this turn.`) : null) : (
       <>
         {shown.text}
         {shown.undo !== undefined && (
@@ -121,7 +170,7 @@ export function AgentPlaceSheet({ agent, modelsFor, effortsFor, preset, onFix, o
     )
   return (
     <PlacePickerSheet
-      key={JSON.stringify(now.current)}
+      key={JSON.stringify(now.current) + (view?.current ?? "")}
       mode={now.lead ? "lead" : "agent"}
       title={
         <>
@@ -139,6 +188,7 @@ export function AgentPlaceSheet({ agent, modelsFor, effortsFor, preset, onFix, o
       {...(onFix ? { onFix } : {})}
       onClose={onClose}
       startLabel={now.modelLabel ?? null}
+      accounts={view}
       foot={<p className="muted small mp-foot">{now.busy ? `${agent.name} is working. The switch happens when this turn ends; nothing is cut off.` : "Tap a model or effort: it switches from the next message, same session."}</p>}
     />
   )
