@@ -38,6 +38,8 @@ import { codexGot6Command, codexIsRawCommand, codexListSkills, codexSkillCommand
 import { CODEX_PLAN_USAGE } from "./codex/codexPlanUsage.js"
 import { KIMI_HEADLESS, kimiIntegrationArgs, kimiLaunch } from "./kimi/kimiAcp.js"
 import { GROK_HEADLESS, grokLaunch } from "./grok/grokAcp.js"
+import type { BuiltInId } from "../../shared/presets.js"
+import type { Role } from "../../shared/roleModels.js"
 import { createModelList, type ModelList } from "./modelList.js"
 import { claudeFamilyOf, loadClaudeModelIds, newestPerFamily } from "./claude/claudeModels.js"
 // The picker's provider places, for engine/placeRoutes.ts.
@@ -103,6 +105,9 @@ export interface AgentAdapter {
   models?: AgentModels
   // Its effort levels, set and switched like the model. Absent means no effort choice.
   efforts?: AgentEfforts
+  // The built-in presets' picks on this kind's own login (model ids or aliases, effort ids); the first kind that has them
+  // fills the built-ins (server/presets/presetStore.ts). A role left out uses the kind's default.
+  presetPicks?: Record<BuiltInId, Partial<Record<Role, { model?: string; effort?: string }>>>
   // The message text plus attached images' absolute paths, as the agent reads them; absent means no images.
   withImages?: (text: string, paths: readonly string[]) => string
   // Takes pictures apart from the text instead (the engine gets their paths); the text carries no path.
@@ -341,6 +346,11 @@ const ADAPTERS: ReadonlyMap<string, AgentAdapter> = new Map<string, AgentAdapter
     {
       label: "Claude",
       setup: { label: "Claude Code", checkId: "claude" },
+      presetPicks: {
+        thrifty: { lead: { model: "sonnet", effort: "medium" }, builder: { model: "sonnet", effort: "medium" }, reviewer: { model: "sonnet", effort: "low" }, quiet: { model: "haiku", effort: "low" } },
+        standard: { lead: { model: "opus", effort: "high" }, builder: { model: "opus", effort: "medium" }, reviewer: { model: "sonnet", effort: "medium" }, quiet: { model: "haiku", effort: "low" } },
+        deep: { lead: { model: "fable", effort: "high" }, builder: { model: "opus", effort: "high" }, reviewer: { model: "fable", effort: "high" }, quiet: { model: "sonnet", effort: "low" } },
+      },
       connections: {
         label: "Claude Code",
         learns: "reported",

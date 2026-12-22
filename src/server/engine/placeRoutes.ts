@@ -150,6 +150,10 @@ export interface PlaceSwitches {
   // Each poll: a queued switch whose agent's turn ended goes now; one whose agent is gone or changed is dropped.
   check(snapshot: EngineSnapshot | null): Promise<void>
   queued(paneId: string): PlacePick | undefined
+  // Where the agent runs now.
+  current(agent: SnapshotAgent): PlacePick
+  // A preset's move: now when idle, else once its turn ends. Under the guard on a fresh snapshot.
+  moveIdle(fresh: EngineSnapshot, paneId: string, expectName: string, pick: PlacePick): Promise<ApplyResult>
 }
 
 export function createPlaceSwitches(deps: PlaceDeps): PlaceSwitches {
@@ -269,6 +273,8 @@ export function createPlaceSwitches(deps: PlaceDeps): PlaceSwitches {
   let checking = false
   return {
     queued: (paneId) => queue.get(paneId)?.pick,
+    current: (agent) => currentOf(agent),
+    moveIdle: (fresh, paneId, expectName, pick) => apply(fresh, paneId, expectName, pick, "after-turn"),
     async check(snapshot) {
       if (checking || queue.size === 0 || snapshot === null) return
       checking = true

@@ -27,7 +27,6 @@ import { LeadChatContext } from "./leadMention.js"
 import { LeadSpaceChipsContext, messageSpaces } from "./leadSpaceChips.js"
 import { useDone } from "./LeadEvents.js"
 import { createStandAsk } from "./standAsk.js"
-import { LeadModeLabel, LeadModeSwitch } from "./LeadModeSwitch.js"
 import { LeadShellFrame } from "./leadShell/LeadShellFrame.js"
 import { leadStatusLine } from "./leadShell/leadShellStatus.js"
 import "./chatBubbles.css"
@@ -72,8 +71,6 @@ function ignore(): void {}
 interface LeadHomeProps {
   view: LeadDeskView | undefined
   lead: Agent | undefined
-  // Where the lead runs, its model and effort; opens the model picker.
-  leadChip?: ReactNode
   // The desk space's id, left out of Projects.
   deskId: string | null
   sections: HomeSections
@@ -126,8 +123,6 @@ interface LeadHomeProps {
   sidebar: ReactNode
   // Wide windows: groups, New space and the space menus, in the projects rail.
   railTools: RailTools
-  // Where the Lead's Auto goes, in the top bar's right zone; null until it is mounted.
-  liveSlot: HTMLElement | null
 }
 
 // The "Where we stand" button and /status: ask the lead in its chat through the normal send; one ask at a time.
@@ -220,7 +215,6 @@ export function FirstRun({ props, onSent, greeting }: { props: LeadHomeProps; on
           readOnly={busy}
           onChange={(event) => props.onText(event.target.value)}
         />
-        {wide && <LeadModeSwitch />}
         <MicButton voice={voice} />
         {props.talkButton}
         {/* aria-disabled while sending: disabling the pressed button would drop focus. */}
@@ -341,8 +335,6 @@ export function LeadHome(props: LeadHomeProps) {
   // Narrow boxes hide the text and keep the icon (chatBubbles.css, .stand-btn).
   const standButton = (
     <span className="lead-aside">
-      {props.leadChip}
-      {wide && <LeadModeSwitch />}
       <button type="button" className="link small stand-btn" title="Where we stand?" disabled={!props.engineUp} aria-disabled={stand.busy || undefined} onClick={() => void stand.press()}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
         <path d="M2 13h12M4 13V8M8 13V3M12 13V6" />
@@ -418,7 +410,6 @@ export function LeadHome(props: LeadHomeProps) {
       </div>
       {railColumn}
       {drawer}
-      <LeadModeLabel slot={wide ? null : props.liveSlot} />
     </main>
   )
 }

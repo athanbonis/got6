@@ -32,19 +32,20 @@ test("the phone slot is the first thing in the right zone, in any state", async 
   expect(await bar(null)).not.toContain("topbar-live")
 })
 
-test("the ring and Auto share that one slot, ring first, whatever mounts first", () => {
+test("the ring and the preset chip share that one slot, ring first, whatever mounts first", () => {
   const app = read("App.tsx")
   expect(app).toContain('live={<span ref={setLiveSlot} className="topbar-live" />}')
-  // The ring is drawn by the app on every phone page; Auto by the Lead page into the same slot.
+  // The ring is drawn by the app on every page; the preset chip on the Lead page, into the same slot, on every width.
   expect(app).toContain("<ProgressRing ")
   expect(app).toContain("slot={liveSlot}")
-  expect(read("LeadHomePane.tsx")).toContain("<LeadModeLabel slot={wide ? null : props.liveSlot} />")
+  expect(app).toContain("{leadOpen && <PresetChip slot={liveSlot} ")
   expect(read("LeadHomePane.tsx")).not.toContain("<ProgressRing")
   const css = read("phoneLayout.css")
   expect(rule(css, ".topbar-live .progress-ring")).toContain("order: 1;")
-  expect(rule(css, ".lead-mode-label")).toContain("order: 2;")
-  // No auto margins: nothing pushes either one to another place.
-  expect(rule(css, ".lead-mode-label")).not.toContain("margin")
+  const chip = read("presets.css")
+  expect(rule(chip, ".ps-chip")).toContain("order: 2;")
+  // No margins: nothing pushes either one to another place.
+  expect(rule(chip, ".ps-chip")).not.toContain("margin")
   expect(rule(css, ".progress-ring")).not.toContain("margin")
   expect(rule(css, ".topbar-live")).toMatch(/flex: none;/)
 })

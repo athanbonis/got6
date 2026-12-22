@@ -62,10 +62,11 @@ test("the fold button says what it does", () => {
   expect(railFoldLabel(true)).toBe("Show projects")
 })
 
-test("desktop: Ask / Auto sits in the composer row, the phone keeps it in the top bar", () => {
+test("Ask / Auto is in the preset sheet on every width, not in the composer row", () => {
   const pane = readFileSync("web/src/LeadHomePane.tsx", "utf8")
-  expect(pane).toContain("{wide && <LeadModeSwitch />}")
-  expect(pane).toContain("<LeadModeLabel slot={wide ? null : props.liveSlot} />")
+  expect(pane).not.toContain("LeadModeSwitch")
+  expect(pane).not.toContain("LeadModeLabel")
+  expect(readFileSync("web/src/PresetSheet.tsx", "utf8")).toContain("<LeadModeRow />")
   const composer = readFileSync("web/src/Composer.tsx", "utf8")
   expect(composer).toContain("const hasTools = !wide && props.formatAside !== undefined")
   expect(composer).toContain("{wide && props.formatAside !== undefined && <span className=\"composer-aside-row\">")
@@ -75,11 +76,6 @@ test("the top bar is not inset to the centred column", () => {
   const css = readFileSync("web/src/phoneLayout.css", "utf8")
   const wide = css.slice(css.indexOf("@media (min-width: 960px)"))
   expect(wide).not.toContain(".topbar")
-})
-
-test("desktop: the chat and the first-run page keep Ask / Auto in their box", () => {
-  const pane = readFileSync("web/src/LeadHomePane.tsx", "utf8")
-  expect(pane.match(/\{wide && <LeadModeSwitch \/>\}/g)?.length).toBe(2)
 })
 
 test("the rail has no box and no line: one surface with the chat", () => {

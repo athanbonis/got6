@@ -11,6 +11,8 @@ import { readEnv } from "./core/env.js"
 import { fileURLToPath } from "node:url"
 import type { Message } from "../shared/types.js"
 import { buildApp } from "./http/app.js"
+import { builtInPicks, openPresetStore } from "./presets/presetStore.js"
+import { NO_PICK } from "../shared/presets.js"
 import { LEAD_DEFAULT_NAME, LEAD_SPACE_LABEL } from "../shared/leadDesk.js"
 import { createMemoryLeadDesk, type LeadDesk } from "./lead/leadDesk.js"
 import { createLeadDone, type LeadDone } from "./lead/leadDone.js"
@@ -648,7 +650,12 @@ async function run(): Promise<void> {
   // GOT6_DEMO_SPEND_CAP=1: one agent past an agent cap, so the spend-cap card shows (the real service, invented counts).
   let demoCap = 150_000
   const spendCap = process.env.GOT6_DEMO_SPEND_CAP === "1" ? createSpendCap({ used: (paneId) => (paneId === "w1:p1" ? 152_300 : 0), limitsOf: () => ({ agent: demoCap, space: null }), setLimit: async (_space, _kind, tokens) => void (demoCap = tokens), stop: async () => undefined }) : undefined
-  const app = buildApp({ ownerProfile, ...(desk ? { schedule: { initial: demoSchedule(Date.now()), save: () => undefined } } : {}), ...(spendCap ? { spendCap } : {}), artifactStore, providers, ...(extra ? { accounts: extra.accounts, activity: extra.activity } : desk ? { activity: demoLeadActivity(Date.now(), desk.proofCardId) } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), ...(PROOF_ROOT === undefined ? {} : { prStatusGh: demoGh }), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun || process.argv.includes("--no-asks"), withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}), ...(phoneDemo ? { phone: { store: createPhoneStore({ file: null }), interfaces: () => ({}), allowAddress: () => true, portFor: () => 0 } } : {}) })
+  // Presets: the owner's own "Night shift", which infra uses; Got6 is on Standard. Written first, so nothing is migrated.
+  const picks = builtInPicks(["claude"])
+  const night = { lead: picks.thrifty.lead, builder: picks.deep.builder, reviewer: picks.standard.reviewer, quiet: picks.thrifty.quiet }
+  await writeFile(path.join(dir, "presets.json"), JSON.stringify({ active: "standard", saved: [{ id: "night-shift", name: "Night shift", what: "Long builds while you sleep.", roles: night }], projects: { w2: "night-shift" } }), "utf8")
+  const presets = await openPresetStore(dir, { spaces: () => [], lead: () => NO_PICK })
+  const app = buildApp({ presets, ownerProfile, ...(desk ? { schedule: { initial: demoSchedule(Date.now()), save: () => undefined } } : {}), ...(spendCap ? { spendCap } : {}), artifactStore, providers, ...(extra ? { accounts: extra.accounts, activity: extra.activity } : desk ? { activity: demoLeadActivity(Date.now(), desk.proofCardId) } : {}), engine, store, poller, spaceHomes, profile, sessionKey, hookToken, webRoot, got6Settings, ...(setup ? { setup } : {}), ...(decisions ? { decisions } : {}), leadPlans: demoPlans(Date.now()), ...(PROOF_ROOT === undefined ? {} : { prStatusGh: demoGh }), visualCheck: pages.visual, subagents: demoSubagents(Date.now()), usage: demoUsage(Date.now()), permissions: demoPermissions(firstRun || process.argv.includes("--no-asks"), withLeadDesk ? LEAD_PANE : null), ...(desk ? { leadDesk: desk.leadDesk, leadDone: desk.leadDone } : {}), ...(phoneDemo ? { phone: { store: createPhoneStore({ file: null }), interfaces: () => ({}), allowAddress: () => true, portFor: () => 0 } } : {}) })
   const address = await app.listen({ host: HOST, port: 0 })
   console.log(`Got6 demo is running at ${address}/?key=${sessionKey}`)
   console.log(`Data directory (deleted on exit): ${dir}`)

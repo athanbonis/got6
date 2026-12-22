@@ -1,3 +1,4 @@
+import type { Role } from "../../shared/roleModels.js"
 import type { RestartOutcome } from "../updates/selfUpdate.js"
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { createTurnSpaces } from "./leadTurnSpaces.js"
@@ -139,7 +140,7 @@ export interface LeadDeskRuntimeDeps {
   // For start_agent and end_agent: the page's own start and end routes, and the kinds that can start here.
   // $end's own steps; read when called, as the manage routes are registered after this.
   // handoffNotes: where an ended agent's notebook is, for the fresh agent that takes its slot.
-  agents?: { cap?: () => number; route: RouteCall; startable: () => readonly string[]; endAgent: () => ManageApi["endAgent"]; handoffNotes?: (agent: { paneId: string; name: string }) => Promise<string | null> }
+  agents?: { cap?: () => number; route: RouteCall; startable: () => readonly string[]; presetPlace?: (spaceId: string, role: Role) => { kind: string; provider: string | null } | null; endAgent: () => ManageApi["endAgent"]; handoffNotes?: (agent: { paneId: string; name: string }) => Promise<string | null> }
   // For the space and group tools: the sidebar groups and a space's About. Without it (or agents) those tools refuse.
   // clones: the owner's one-time card permissions to clone a GitHub repo; without it the lead clones nothing.
   spaces?: { groups: (snapshot: EngineSnapshot) => readonly SpaceGroup[]; about: (space: EngineSpace) => SpaceAbout; attached: (workspaceId: string) => readonly AttachedRepo[]; clones?: Pick<CloneApprovals, "allowed" | "take">; deletes?: Pick<CloneApprovals, "allowed" | "take" | "allow">; repoSpace?: LeadSpacesDeps["repoSpace"]; background?: Omit<NonNullable<LeadSpacesDeps["background"]>, "notice">; accounts?: LeadSpacesDeps["accounts"] }
@@ -390,6 +391,7 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
         isIdle: (agent) => sends?.isIdle(agent) ?? false,
         limiter,
         startable: agentRoutes.startable,
+        ...(agentRoutes.presetPlace === undefined ? {} : { presetPlace: agentRoutes.presetPlace }),
         ...(deps.spaces?.background === undefined ? {} : { cloning: deps.spaces.background.jobs.forSpace }),
         route: agentRoutes.route,
         sendTask: async (input) => {

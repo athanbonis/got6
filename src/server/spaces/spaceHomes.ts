@@ -87,6 +87,8 @@ export interface SpaceHomes {
   setLeadMessages(space: EngineSpace, on: boolean): Promise<void>
   // The model and effort the owner picked per role; empty when none. A role with nothing set uses the kind's default.
   roleModels(space: EngineSpace): RoleModels
+  // Every space's role choices, for the move to presets (presets/presetStore.ts); kept here unchanged.
+  allRoleModels(): { id: string; label: string; roles: RoleModels }[]
   // One role's choice, on the stored entry inside the write queue; null clears that field.
   setRoleChoice(space: EngineSpace, role: Role, choice: { model: string | null; effort: string | null }): Promise<void>
   // Hand over to a fresh session at 85% context; on when unset.
@@ -633,6 +635,9 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
     },
     roleModels(space) {
       return find(entries, space)?.roles ?? {}
+    },
+    allRoleModels() {
+      return entries.flatMap((entry) => (entry.roles === undefined ? [] : [{ id: entry.workspaceId, label: entry.label, roles: entry.roles }]))
     },
     setRoleChoice(space, role, choice) {
       return change(space, (entry) => {

@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { checkAgentName, isBranchSafeName } from "../../shared/agentName.js"
 import { isRecord } from "../../shared/guards.js"
 import { checkSpaceName } from "../../shared/spaceName.js"
-import { isRole, DEFAULT_ROLE, type RoleModels } from "../../shared/roleModels.js"
+import { isRole, DEFAULT_ROLE, type Role, type RoleModels } from "../../shared/roleModels.js"
 import { resolveRoleRun } from "../engine/roleModels.js"
 import { adapterFor, effortOption, modelOption, savedRunArgs } from "../engine/adapters.js"
 import type { AvatarChoice } from "../../shared/avatars.js"
@@ -65,6 +65,8 @@ function parseSpaceBody(body: unknown): { name: string; cwd: unknown; grant: unk
 export interface StartSteps {
   rememberStart: (agent: { paneId: string; name: string }, model: string | null, delegate: boolean, effort?: string | null) => Promise<void>
   rememberAvatar: (agent: { paneId: string; name: string }, avatar: AvatarChoice | null) => Promise<void>
+  // After the start choices: the role picks the preset line a later preset switch moves it to.
+  rememberRole: (agent: { paneId: string; name: string }, role: Role) => Promise<void>
   rememberWorktree: (paneId: string, record: WorktreeRecord | null) => Promise<void>
   // created: a space Got6 just made, so it gets new-space defaults. untrusted: its folder is a clone. False when not saved.
   rememberHome: (space: EngineSpace, cwd: string, created?: boolean, untrusted?: boolean, source?: string | null, outside?: boolean) => Promise<boolean>
@@ -94,6 +96,10 @@ export function createStartSteps(deps: { settings: AgentSettings; worktrees: Wor
     }
   }
 
+  const rememberRole = async (agent: { paneId: string; name: string }, role: Role): Promise<void> => {
+    await settings.setRole(agent, role).catch(() => undefined)
+  }
+
   const rememberWorktree = async (paneId: string, record: WorktreeRecord | null): Promise<void> => {
     try {
       await worktrees.started(paneId, record)
@@ -118,7 +124,7 @@ export function createStartSteps(deps: { settings: AgentSettings; worktrees: Wor
     return cwd !== null && (await isDirectory(cwd)) ? cwd : null
   }
 
-  return { rememberStart, rememberAvatar, rememberWorktree, rememberHome, checkFolder }
+  return { rememberStart, rememberAvatar, rememberRole, rememberWorktree, rememberHome, checkFolder }
 }
 
 // The space's setup command for new worktrees; without it, none runs.
@@ -182,7 +188,7 @@ export interface StartRouteDeps {
 export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps): void {
   const { engine, poller, guard, homes, worktreeCleaner, startContext, findAgent, refreshSnapshot } = deps
   const { managed, setup } = deps
-  const { rememberStart, rememberAvatar, rememberWorktree, rememberHome, checkFolder } = deps.steps
+  const { rememberStart, rememberAvatar, rememberRole, rememberWorktree, rememberHome, checkFolder } = deps.steps
 
   // A grant's arguments stay on its space, checked by its own agent's adapter; a lost write only loses them for later agents.
   const keepLimits = async (space: EngineSpace, grant: IntegrationGrant): Promise<void> => {
@@ -199,7 +205,7 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
     return worktreeCleaner.prepare({ paneId: "", name }, cwd, branch).catch(() => null)
   }
 
-  type Deferred = { space: EngineSpace; kind: string; name: string; cwd: string; record: WorktreeRecord; model: string | null; effort: string | null; lead: boolean; extraArgs: string[]; provider: unknown; resumeId?: string }
+  type Deferred = { space: EngineSpace; kind: string; name: string; cwd: string; record: WorktreeRecord; model: string | null; effort: string | null; lead: boolean; extraArgs: string[]; provider: unknown; role: Role; resumeId?: string }
   const startDeferred = async (reply: FastifyReply, start: Deferred) => {
     const { space, kind, name, cwd, model, effort, lead, extraArgs } = start
     const adapter = adapterFor(kind)
@@ -222,6 +228,7 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
     }
     startContext.started({ paneId: tab.paneId, workspaceId: space.id })
     if (model || effort) await rememberStart(newAgent, model, lead, effort)
+    await rememberRole(newAgent, start.role)
     await refreshSnapshot()
     return reply.code(201).send({ paneId: tab.paneId, tabId: tab.tabId })
   }
@@ -250,7 +257,8 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       if (body.effort !== undefined && body.effort !== null && effort === null) return reply.code(400).send({ error: "bad_effort" })
       // What the start didn't name comes from the space's choice for its role, when this kind has it; else the kind's default.
       if (body.role !== undefined && body.role !== null && !isRole(body.role)) return reply.code(400).send({ error: "bad_role" })
-      const roleRun = resolveRoleRun({ kind: body.kind, role: isRole(body.role) ? body.role : DEFAULT_ROLE, model: model?.id ?? null, effort: effort?.id ?? null, stored: deps.roleModels?.(space) ?? {} })
+      const role: Role = isRole(body.role) ? body.role : DEFAULT_ROLE
+      const roleRun = resolveRoleRun({ kind: body.kind, role, model: model?.id ?? null, effort: effort?.id ?? null, stored: deps.roleModels?.(space) ?? {} })
       const liveNames = snapshot.agents.filter((agent) => agent.workspaceId === workspaceId).map((agent) => agent.name)
       const checked = checkAgentName(body.name, liveNames)
       if (!checked.ok) return reply.code(checked.error === "bad_name" ? 400 : 409).send({ error: checked.error })
@@ -317,7 +325,7 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
       }
       // The space may start new agents in the main checkout; they make this same worktree before their first edit.
       const later = branch !== undefined && !isOutside && keptRef === null ? await deferredRecord(space, body.kind, checked.name, cwd, branch) : null
-      if (later !== null) return await startDeferred(reply, { space, kind: body.kind, name: checked.name, cwd, record: later, model: roleRun.model, effort: roleRun.effort, lead: body.lead, extraArgs: granted?.args ?? [], provider: providerChoice, ...(resumeId === undefined ? {} : { resumeId }) })
+      if (later !== null) return await startDeferred(reply, { space, kind: body.kind, name: checked.name, cwd, record: later, model: roleRun.model, effort: roleRun.effort, lead: body.lead, extraArgs: granted?.args ?? [], provider: providerChoice, role, ...(resumeId === undefined ? {} : { resumeId }) })
       // The setup runs after the worktree exists and before the first message. An engine that returns before the
       // agent is up (Got6's own) may not have it yet, so there Got6 makes the worktree itself, as the agent would.
       // A kind that cannot make its own always gets it from Got6, and never starts in the main checkout instead.
@@ -396,6 +404,7 @@ export function registerStartRoutes(app: FastifyInstance, deps: StartRouteDeps):
         void runSetupJob({ paneId: tab.paneId, command, folder }, { gate: setup.gate, run: setup.run, redact: setup.redact, note: (text) => setup.addNote(source, text) })
       }
       if (roleRun.model || roleRun.effort) await rememberStart(newAgent, roleRun.model, body.lead, roleRun.effort)
+      await rememberRole(newAgent, role)
       if (grant !== null) {
         await keepLimits(space, grant)
         // Used up: the space keeps its limits for later agents; the grant itself starts nobody else.

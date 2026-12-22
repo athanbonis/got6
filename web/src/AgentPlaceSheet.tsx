@@ -1,12 +1,17 @@
 import { useEffect, useState } from "react"
 import type { Agent, ModelOption } from "../../src/shared/types.js"
 import { samePlace, type PlacePick } from "../../src/shared/place.js"
+
+const samePick = (a: PlacePick, b: PlacePick): boolean => samePlace(a, b) && a.model === b.model && a.effort === b.effort
 import { presetChoice } from "./agentControls.js"
 import { accountConfirmText, accountLabel, accountMovedText } from "./accountPick.js"
 import { Dialog } from "./Dialog.js"
 import { loadAgentPlace, loadPlaces, switchPlace, type AgentPlace, type PlaceView } from "./placeApi.js"
 import { moveConfirmText, placeSwitchErrorText, pickStep } from "./placePick.js"
 import { PlacePickerSheet } from "./PlacePickerSheet.js"
+import { loadAgentPreset, type AgentPreset } from "./presetApi.js"
+import { pickLine } from "./presetText.js"
+import "./presets.css"
 
 interface AgentPlaceSheetProps {
   // As it was when the sheet opened: the name the server checks.
@@ -33,6 +38,16 @@ export function AgentPlaceSheet({ agent, modelsFor, effortsFor, preset, onFix, o
   // The account a confirm is for; null when it is a place move.
   const [toAccount, setToAccount] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
+  // The preset's pick for this agent; null when it is on it or Got6 couldn't read it.
+  const [ownPick, setOwnPick] = useState<AgentPreset | null>(null)
+
+  useEffect(() => {
+    let gone = false
+    void loadAgentPreset(agent.paneId).then((found) => !gone && setOwnPick(found !== null && found.own ? found : null))
+    return () => {
+      gone = true
+    }
+  }, [agent.paneId])
 
   useEffect(() => {
     let gone = false
@@ -189,7 +204,22 @@ export function AgentPlaceSheet({ agent, modelsFor, effortsFor, preset, onFix, o
       onClose={onClose}
       startLabel={now.modelLabel ?? null}
       accounts={view}
-      foot={<p className="muted small mp-foot">{now.busy ? `${agent.name} is working. The switch happens when this turn ends; nothing is cut off.` : "Tap a model or effort: it switches from the next message, same session."}</p>}
+      foot={
+        <>
+          <p className="muted small mp-foot">{now.busy ? `${agent.name} is working. The switch happens when this turn ends; nothing is cut off.` : "Tap a model or effort: it switches from the next message, same session."}</p>
+          {ownPick !== null && !samePick(ownPick.target, now.current) && (
+            <div className="ps-ownpick">
+              <span className="ps-badge">own pick</span>
+              <p className="small">
+                {ownPick.preset.name} would run it on {pickLine(ownPick.target, { places, modelsFor, effortsFor })}. The next preset switch moves it back.
+              </p>
+              <button type="button" className="mp-more" disabled={sending} onClick={() => apply(ownPick.target, false)}>
+                Back to {ownPick.preset.name}
+              </button>
+            </div>
+          )}
+        </>
+      }
     />
   )
 }

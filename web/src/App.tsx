@@ -9,8 +9,7 @@ import type { SpaceGroup } from "../../src/shared/spaceGroups.js"
 import { agentRenameOutcome, sameSession, shownAgentName } from "./agentRename.js"
 import { setDelegate, setMine, startFresh, startHandover } from "./agentApi.js"
 import { handoverErrorText, handoverStartedText } from "./handover.js"
-import { PlaceHeadChip } from "./TeamList.js"
-import { delegateErrorText, detailsTagText, freshErrorText, kindLabel, mineErrorText, modelsFor, settingsAgentFor, switchOffer, type SwitchPreset } from "./agentControls.js"
+import { delegateErrorText, detailsTagText, freshErrorText, kindLabel, mineErrorText, modelsFor, settingsAgentFor, type SwitchPreset } from "./agentControls.js"
 import { AgentSettingsPanel } from "./AgentSettingsPanel.js"
 import { healthBadge, healthOfBranch } from "../../src/shared/prCard.js"
 import { branchPrView } from "./branchPr.js"
@@ -94,6 +93,7 @@ import { useServerState } from "./useServerState.js"
 import { useTabBadge } from "./useTabBadge.js"
 import { leadDotShown } from "./tabBadge.js"
 import { useVisible } from "./useVisible.js"
+import { PresetChip } from "./PresetSheet.js"
 
 // Shown until the first state arrives; the server sends the real name.
 const NAME_BEFORE_LOAD = "You"
@@ -867,6 +867,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
             </>
           }
         />
+        {leadOpen && <PresetChip slot={liveSlot} modelsFor={modelsOf} effortsFor={effortsOf} spaces={spaces} />}
         <ProgressRing spaces={spaces} agents={agents} messages={messages} deskId={desk?.id ?? null} slot={liveSlot} onOpen={openProgress} onOpenSpaces={() => navigateTo({ view: "spaces" })} />
         <div className={`shell${details || whatItDid ? " with-details" : ""}${panelsOpen ? " with-drawer" : ""}`}>
           {leadOpen ? (
@@ -874,7 +875,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onOpenSettings={() => openSettings("profile")}
               view={leadDeskView}
               lead={lead}
-              leadChip={lead === undefined ? null : <PlaceHeadChip agent={lead} kind={kindLabel(kinds, lead.agentType)} onModel={switchOffer(lead, engineUp, modelChoices, effortChoices).offered ? () => agentSwitches.onSwitchModel(lead) : null} />}
               deskId={desk?.id ?? null}
               sections={sections}
               counts={homeCounts(sections, cards, leadDeskView, lead)}
@@ -896,7 +896,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onRingsShown={ringsShown}
               sidebar={sidebar}
               railTools={{ spaces: spaceGroups.spaces, groups: spaceGroups.groups, groupActions: leadGroupActions, unread, engineUp, onNewSpace: () => sendAsk(NEW_PROJECT_ASK), onRenameSpace: renameViaLead, onCloseSpace: closeSpaceFor, onNewAgentIn: newAgentIn }}
-              liveSlot={liveSlot}
               loaded={state !== null}
               engineUp={engineUp}
               now={Date.now()}

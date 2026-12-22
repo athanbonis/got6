@@ -5,7 +5,7 @@ export type SettingId =
   | "permissions"
   | "startInMain"
   | "autoHandover"
-  | "roleModels"
+  | "preset"
   | "workflowPack"
   | "worktreeSetup"
   | "extraRepos"
@@ -35,7 +35,7 @@ export function spaceSettingsLayout(space: { folderSpace?: boolean; leadDesk?: b
   return {
     first: ["permissions", "account", "provider", ...(folder ? ["attachedRepos" as const] : []), desk ? "leadPause" : "repoTrust"],
     advanced: [
-      { title: "Agents", settings: ["roleModels", "autoHandover", "workflowPack"] },
+      { title: "Agents", settings: [...(desk ? [] : ["preset" as const]), "autoHandover", "workflowPack"] },
       ...(folder ? [] : [{ title: "Worktrees", settings: ["startInMain" as const, "worktreeSetup" as const, "extraRepos" as const] }]),
       { title: "Limits and lead", settings: ["spendLimit", "spendCap", "spaceLimits", ...(desk ? [] : ["leadMessages" as const])] },
     ],

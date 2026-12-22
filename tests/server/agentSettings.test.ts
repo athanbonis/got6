@@ -161,3 +161,12 @@ test("mine survives a reopen and a rename; a new agent in the pane or a reused p
   await settings.started({ paneId: "w1:p1", name: "beta" }, null, false)
   expect(settings.mine({ paneId: "w1:p1", name: "beta" })).toBe(false)
 })
+
+test("the role an agent started in survives a reopen and is not inherited by a reused pane id", async () => {
+  const settings = await openAgentSettings(dir)
+  expect(settings.role({ paneId: "w1:p1", name: "ada" })).toBeNull()
+  await settings.setRole({ paneId: "w1:p1", name: "ada" }, "reviewer")
+  const reopened = await openAgentSettings(dir)
+  expect(reopened.role({ paneId: "w1:p1", name: "ada" })).toBe("reviewer")
+  expect(reopened.role({ paneId: "w1:p1", name: "bo" })).toBeNull()
+})

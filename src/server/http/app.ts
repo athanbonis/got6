@@ -1,3 +1,6 @@
+import { registerPresetRoutes } from "../presets/presetRoutes.js"
+import type { PresetStore } from "../presets/presetStore.js"
+import { presetRoleModels } from "../../shared/presets.js"
 import path from "node:path"
 import os from "node:os"
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify"
@@ -93,7 +96,7 @@ import type { PostedBook } from "../prs/postedComments.js"
 import { createSpaceStatus, noSpaceStatus } from "../spaces/spaceStatus.js"
 import type { GhRunner } from "../core/gh.js"
 import { redactSecrets } from "../messages/activityLog.js"
-import { adapterFor, canWorkInFolder, leadConnectorsNote, knownKinds, leadIsHeld, planAccounts, savedRunArgs, startKinds, worktreeIncludeFile } from "../engine/adapters.js"
+import { adapterFor, effortOption, modelOption, canWorkInFolder, leadConnectorsNote, knownKinds, leadIsHeld, planAccounts, savedRunArgs, startKinds, worktreeIncludeFile } from "../engine/adapters.js"
 import { createPlaceSwitches, type PlaceDeps } from "../engine/placeRoutes.js"
 import type { PlaceSwitch } from "../handover/handover.js"
 import { freshFolder } from "../handover/freshStart.js"
@@ -435,6 +438,8 @@ export interface AppDeps {
   jira?: { store: JiraStore; fetch?: JiraFetch }
   // What runs the lead (Settings); without it the lead runs as before: the first kind that can lead.
   leadEngine?: { store: LeadEngineStore; facts: () => LeadFacts }
+  // Presets (server/presets/presetStore.ts); absent: the space's role choices as before, no preset routes.
+  presets?: PresetStore
   // The kinds the model picker offers; startKinds (the installed ones) when not given. Tests pass their own.
   placeKinds?: () => readonly string[]
   // Every kind the picker names, installed or not; knownKinds when not given, none when placeKinds is given (tests).
@@ -748,7 +753,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             accounts: () => accountsLine(leadAccountKinds()),
             connectors: () => connectorsLine({ lead: { off: deps.connections?.leadOff() ?? null, found: (() => { const lead = deps.leadDesk?.data().paneId ?? null; return lead === null ? null : (deps.connections?.of(lead) ?? null) })() }, kinds: connectionAdapters().map((adapter) => ({ facts: adapter.facts })) }),
           },
-          agents: { cap: () => leadAgentCap(deps.got6Settings?.value("leadMaxAgents")), route: ownRoute, startable: () => SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.available?.() !== false), endAgent: () => manage?.endAgent ?? notReady, handoffNotes: async (agent) => (await notebooks.where?.(agent.paneId)) ?? null },
+          agents: { cap: () => leadAgentCap(deps.got6Settings?.value("leadMaxAgents")), route: ownRoute, startable: () => SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.available?.() !== false), presetPlace: (spaceId, role) => { const pick = deps.presets?.presetFor(spaceId).roles[role]; return pick === undefined || pick.kind === null ? null : { kind: pick.kind, provider: pick.provider } }, endAgent: () => manage?.endAgent ?? notReady, handoffNotes: async (agent) => (await notebooks.where?.(agent.paneId)) ?? null },
           hasTools: (agent) => hasGot6Tools(agent.agentType),
           done: deps.leadDone,
           ...(deps.leadWakeState ? { wakeState: deps.leadWakeState } : {}),
@@ -1252,7 +1257,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const outside = deps.approvedFolders && deps.managed ? { store: deps.approvedFolders.store, rules: defaultRules(deps.approvedFolders.dataDir, deps.managed.root, deps.approvedFolders.keep), isOutside: (space: { id: string; label: string }) => spaceHomes.outside(space), homeOf: (space: { id: string; label: string }) => spaceHomes.get(space) } : undefined
   registerStartRoutes(app, { outside, fromDevice: (request) => deviceGate?.isDevice(request.raw) === true, engine, poller, guard, homes, worktreeCleaner, startContext, findAgent, refreshSnapshot, steps, managed: deps.managed, repoTrust, cloneSourceOf, setup, startInMain, grants, folderAgents: { started: folderAgents.started, supports: canWorkInFolder }, grantStarted: async (grant, agent) => {
       if (grant.action !== undefined) await deps.extensions?.started(grant.action.extension, grant.action.id, agent)
-    }, limits: { get: (space) => spaceHomes.limits(space), set: (space, limits) => spaceHomes.setLimits(space, limits) }, roleModels: (space) => spaceHomes.roleModels(space), accountFolder: deps.accounts ? (kind, name, space) => deps.accounts?.folderPreview({ kind, agent: { paneId: "", name }, space }) ?? null : undefined, provider: deps.providers ? startProvider(deps.providers, (kind) => adapterFor(kind)?.headless?.apiProviders === true) : undefined })
+    }, limits: { get: (space) => spaceHomes.limits(space), set: (space, limits) => spaceHomes.setLimits(space, limits) }, roleModels: (space) => (deps.presets ? presetRoleModels(deps.presets.presetFor(space.id === deps.leadDesk?.data().workspaceId ? null : space.id)) : spaceHomes.roleModels(space)), accountFolder: deps.accounts ? (kind, name, space) => deps.accounts?.folderPreview({ kind, agent: { paneId: "", name }, space }) ?? null : undefined, provider: deps.providers ? startProvider(deps.providers, (kind) => adapterFor(kind)?.headless?.apiProviders === true) : undefined })
   const anyKindReady = async (): Promise<boolean> => (await Promise.all(SUPPORTED_AGENT_TYPES.map((kind) => worktreeHooksReady(kind)))).some(Boolean)
   registerStartInMainRoutes(app, { poller, withFreshSnapshot, spaceHomes, ready: anyKindReady })
   registerLeadMessagesRoutes(app, { poller, withFreshSnapshot, spaceHomes })
@@ -1440,7 +1445,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   if (updates) registerUpdateRoutes(app, updates)
   registerRestartRoute(app, updates ?? null, hookToken, deps.restartWaitMs)
   registerSpaceLimitsRoutes(app, { withFreshSnapshot, spaceHomes })
-  registerRoleModelRoutes(app, { poller, withFreshSnapshot, spaceHomes })
+  // Before presets: per-space role choices. With a preset store, a project's preset holds them.
+  if (!deps.presets) registerRoleModelRoutes(app, { poller, withFreshSnapshot, spaceHomes })
 
   if (deps.images) registerImageRoutes(app, deps.images)
   // The same cloner as the clone route, so one repo is never cloned twice at once.
@@ -1562,6 +1568,17 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       : {}),
   })
   placeSwitches.register(app)
+  if (deps.presets)
+    registerPresetRoutes(app, {
+      store: deps.presets,
+      poller,
+      withFreshSnapshot,
+      places: placeSwitches,
+      roleOf: (agent) => settings.role(agent),
+      isLead: (agent) => deps.leadDesk?.data().paneId === agent.paneId,
+      has: (kind, what, id) => (what === "model" ? modelOption(kind, id) : effortOption(kind, id)) !== null,
+      deskId: () => deps.leadDesk?.data().workspaceId ?? null,
+    })
   poller.onTick?.((snapshot) => placeSwitches.check(snapshot))
   registerHandoverRoutes(app, { poller, withFreshSnapshot, handovers, notebooks, spaceHomes, isMine: (agent) => settings.mine(agent) })
   registerWorkflowRoutes(app, {

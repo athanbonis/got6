@@ -3,7 +3,7 @@ import { isRecord } from "../../shared/guards.js"
 import { agentTarget, type NewDoneEntry } from "../../shared/leadDone.js"
 import { dispatchName } from "../../shared/jobName.js"
 import { LEAD_DEFAULT_NAME, MAX_NAME_ARG } from "../../shared/leadDesk.js"
-import { isRole, ROLES, type Role } from "../../shared/roleModels.js"
+import { DEFAULT_ROLE, isRole, ROLES, type Role } from "../../shared/roleModels.js"
 import { effortLists, effortOption, modelLists, modelOption } from "../engine/adapters.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import type { RunFresh } from "../engine/freshGuard.js"
@@ -197,6 +197,8 @@ export interface LeadAgentsDeps {
   isIdle: (agent: SnapshotAgent) => boolean
   limiter: SendLimiter
   startable: () => readonly string[]
+  // Where the space's preset runs the role; a start that names no kind goes there when that kind can start. null: no kind set.
+  presetPlace?: (spaceId: string, role: Role) => { kind: string; provider: string | null } | null
   // The page's own start route, which takes the shared guard itself.
   route: RouteCall
   // The shared guard with a fresh snapshot, and $end's own steps run inside it.
@@ -264,12 +266,14 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     const limit = deps.limiter.check("")
     if (!limit.ok) return limit
     const inSpace = snapshot.agents.filter((agent) => agent.workspaceId === space.id)
-    const kind = pickKind(input.kind, inSpace.map((agent) => agent.agentType), deps.startable())
+    const preset = input.kind === null ? (deps.presetPlace?.(space.id, input.role ?? DEFAULT_ROLE) ?? null) : null
+    const fromPreset = preset !== null && deps.startable().includes(preset.kind) ? preset : null
+    const kind = pickKind(fromPreset?.kind ?? input.kind, inSpace.map((agent) => agent.agentType), deps.startable())
     if (!kind.ok) return kind
     const run = pickRun(kind.kind, input.model ?? null, input.effort ?? null)
     if (!run.ok) return run
-    // Only what was asked for: the start route keeps the kind's defaults otherwise.
-    const runBody = { ...(input.fromKept === undefined || input.fromKept === null ? {} : { fromKept: input.fromKept }), ...(input.role === undefined ? {} : { role: input.role }), ...(run.model === null ? {} : { model: run.model }), ...(run.effort === null ? {} : { effort: run.effort }) }
+    // Only what was asked for: the start route keeps the kind's defaults (or the preset's) otherwise.
+    const runBody = { ...(fromPreset?.provider ? { provider: fromPreset.provider } : {}), ...(input.fromKept === undefined || input.fromKept === null ? {} : { fromKept: input.fromKept }), ...(input.role === undefined ? {} : { role: input.role }), ...(run.model === null ? {} : { model: run.model }), ...(run.effort === null ? {} : { effort: run.effort }) }
     // A name given stays; else the shown name follows the plan step's title, then the task.
     const nameFrom = input.title ?? input.task
     const name = input.name ?? dispatchName(nameFrom === "" ? "job" : nameFrom, inSpace.map((agent) => agent.name))

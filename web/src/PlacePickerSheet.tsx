@@ -148,7 +148,7 @@ export function PlacePickerSheet({ mode, title, places, start, initial, modelsFo
                 <button type="button" className={`mp-model${pick.model === null ? " on" : ""}`} aria-pressed={pick.model === null} onClick={() => tap({ ...pick, model: null })}>
                   <span className="mp-radio" aria-hidden="true" />
                   <span className="mp-model-name">Default</span>
-                  <span className="mp-model-note muted small">{(mode === "agent" || mode === "lead") && samePlace(start, pick) && start.model === null ? "now" : "its own pick"}</span>
+                  <span className="mp-model-note muted small">{(mode === "agent" || mode === "lead") && samePlace(start, pick) && start.model === null ? "now" : "its usual model"}</span>
                 </button>
               </li>
             )}

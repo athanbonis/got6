@@ -4,6 +4,7 @@
 
 ### New
 
+- Presets: one chip in the top bar, on phone and desktop, shows the preset everything runs on and the lead's Ask or Auto. A preset is one set of picks for each role (lead, builder, reviewer, quiet): where it runs, the model and the effort. Three come built in (Thrifty, Standard, Deep) and can be edited or reset; you can add your own. Tap a role's line to change it with the model picker. Switching asks first, shows what changes per role, then moves running agents once each is idle; nothing is cut off mid-turn. An agent on its own pick is moved back, and its model picker says what the preset would run it on, with a way back. A project can have its own preset in its Settings (Agents), which replaces "Models by role". On the first start, each project's role choices become that project's preset and the lead's choice becomes "My setup", so nothing starts differently. Ask / Auto moved into the preset sheet.
 - Model picker: with more than one Claude account, an Account row under Claude login picks the account for that agent alone, or for the lead. The default and the space's account are marked. Switching account starts a fresh session with a handover note, since each login keeps its own history; mid-turn it waits for the turn. Picking the space's account again (the default, for the lead) makes it follow that again. With one account the picker is unchanged.
 
 ### Fixed
