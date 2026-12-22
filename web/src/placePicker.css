@@ -184,8 +184,10 @@
   max-width: 520px;
 }
 
-.mp-chip.missing {
-  opacity: 0.55;
+/* Dimmer than --muted (~7:1 in dark) but still readable (~4.5:1 or more), without opacity fading the border too. */
+.mp-chip.missing,
+.mp-chip.missing small {
+  color: color-mix(in srgb, var(--muted) 85%, var(--panel));
 }
 
 .mp-foot {
