@@ -23,7 +23,7 @@ export function SpaceRepoChips({ space }: { space: Space }) {
       <ul className="space-links" aria-label="Repos">
         {chips.map((chip) => (
           <li key={chip.path}>
-            <button type="button" className="link-button" disabled={!onHost} title={`${chip.main ? `${chip.path} (this space's repo)` : chip.path}${onHost ? "" : `\n${HOST_ONLY_TIP}`}`} onClick={() => void open(chip.path)}>
+            <button type="button" className="link-button" disabled={!onHost} title={`${chip.main ? `${chip.path} (this project's repo)` : chip.path}${onHost ? "" : `\n${HOST_ONLY_TIP}`}`} onClick={() => void open(chip.path)}>
               {chip.name}
             </button>
           </li>

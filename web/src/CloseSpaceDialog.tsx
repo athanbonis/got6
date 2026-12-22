@@ -11,8 +11,8 @@ const ERRORS: Record<CloseSpaceError, string> = {
   confirm_mismatch: "The name does not match.",
   busy: "Something else is in progress. Try again in a moment.",
   standup: STANDUP_BUSY_TEXT,
-  not_found: "This space is already closed.",
-  close_failed: "Got6 could not close the space.",
+  not_found: "This project is already deleted.",
+  close_failed: "Got6 could not delete the project.",
   network: "Could not reach Got6. Try again.",
   ...ACCESS_TEXT,
   unknown: "Something went wrong. Check the board before trying again.",
@@ -59,7 +59,7 @@ export function CloseSpaceDialog({ space, members, onBusy, onClosed, onClose }: 
         <p>{text.body}</p>
         {text.working !== null && <p className="warning">{text.working}</p>}
         <WorktreeOptions infos={worktrees.infos} checked={worktrees.checked} named disabled={closing} onToggle={worktrees.toggle} />
-        <label htmlFor={`${id}-confirm`}>Type the space name to confirm</label>
+        <label htmlFor={`${id}-confirm`}>Type the project name to confirm</label>
         <input
           id={`${id}-confirm`}
           className="field"
@@ -82,7 +82,7 @@ export function CloseSpaceDialog({ space, members, onBusy, onClosed, onClose }: 
         )}
         <div className="dialog-actions">
           <button type="submit" className="btn danger" disabled={closing || !matches}>
-            {closing ? "Closing…" : "Close space"}
+            {closing ? "Deleting…" : "Delete project"}
           </button>
           <button type="button" className="btn" disabled={closing} onClick={close}>
             Cancel

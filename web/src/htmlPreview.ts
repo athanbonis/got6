@@ -50,7 +50,7 @@ export function isPreviewEsc(event: { data: unknown; source: unknown }, frame: u
 }
 
 // The line an off chip shows for a path Got6 will not preview.
-export const NOT_ALLOWED_LINE = "Not in a space folder"
+export const NOT_ALLOWED_LINE = "Not in a project folder"
 
 export function fileNameOf(path: string): string {
   const parts = path.split(/[\\/]/)
@@ -71,21 +71,7 @@ export function shortPreviewPath(path: string): string {
   return path.replace(/^[A-Za-z]:\\Users\\[^\\]+(?=\\)/i, "~").replace(/^\/(?:home|Users)\/[^/]+(?=\/)/, "~")
 }
 
-export const MAX_PREVIEW_CHIPS = 4
-
-// One chip per page, query and hash, in text order, at most four.
-export function previewLinks<T extends { path: string; query: string; hash: string }>(links: readonly T[]): T[] {
-  const seen = new Set<string>()
-  const kept: T[] = []
-  for (const link of links) {
-    const key = `${link.path}${link.query}${link.hash}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    kept.push(link)
-    if (kept.length === MAX_PREVIEW_CHIPS) break
-  }
-  return kept
-}
+export { MAX_PREVIEW_CHIPS, previewLinks } from "../../src/shared/previewChips.js"
 
 export function sizeText(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`

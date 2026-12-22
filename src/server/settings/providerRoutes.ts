@@ -5,6 +5,7 @@ import type { WithFreshSnapshot } from "../engine/freshGuard.js"
 import { fromLead } from "../core/leadHeader.js"
 import { probeText, type ProbeFetch } from "./providerProbe.js"
 import type { ProvidersStore } from "./providersStore.js"
+import type { LiveModel } from "./openRouterModels.js"
 import { stringParam } from "../core/requestParams.js"
 import type { StartRouteDeps } from "../spaces/startRoutes.js"
 
@@ -17,7 +18,10 @@ export interface ProviderRouteDeps {
   withFreshSnapshot: WithFreshSnapshot
   // What the Test button asks with; a fake in tests.
   fetch?: ProbeFetch
+  now?: () => number
 }
+
+export const LIVE_KEEP_MS = 60 * 60 * 1000
 
 const BODY_LIMIT = 2048
 // A pasted key is up to 4096 characters.
@@ -108,6 +112,21 @@ export function registerProviderRoutes(app: FastifyInstance, deps: ProviderRoute
     const result = await store.test(id, deps.fetch ?? realFetch).catch(() => null)
     if (result === null) return reply.code(409).send({ error: "no_test" })
     return reply.send({ ...result, text: probeText(result) })
+  })
+
+  // OpenRouter's live list for the model picker, kept an hour per entry; a failed read keeps the last good one.
+  const live = new Map<string, { at: number; models: LiveModel[] }>()
+  app.get("/api/providers/:id/models", async (request, reply) => {
+    if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
+    const id = known(request)
+    if (id === null) return reply.code(404).send({ error: "not_found" })
+    const now = deps.now?.() ?? Date.now()
+    const kept = live.get(id)
+    if (kept !== undefined && now - kept.at < LIVE_KEEP_MS) return reply.send({ models: kept.models, checkedAt: kept.at })
+    const models = await store.liveModels(id, deps.fetch ?? realFetch).catch(() => null)
+    if (models === null) return kept === undefined ? reply.code(502).send({ error: "no_list" }) : reply.send({ models: kept.models, checkedAt: kept.at })
+    live.set(id, { at: now, models })
+    return reply.send({ models, checkedAt: now })
   })
 
   // The choice in a body: a provider id, or null for the normal login.

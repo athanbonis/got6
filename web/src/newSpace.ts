@@ -9,13 +9,13 @@ import { STANDUP_BUSY_TEXT } from "./standup.js"
 
 export const SPACE_ERROR_TEXT: Record<SpaceError, string> = {
   bad_name: "Use 1 to 40 letters, digits, spaces, dots, dashes or underscores, starting with a letter or digit.",
-  name_taken: "A space with that name already exists.",
-  bad_folder: "Got6 could not find the space's folder.",
+  name_taken: "A project with that name already exists.",
+  bad_folder: "Got6 could not find the project's folder.",
   project_failed: "Got6 could not make a project folder. Check that git is installed.",
-  folder_failed: "Got6 could not make the space's folder.",
+  folder_failed: "Got6 could not make the project's folder.",
   busy: "Something else is being created. Try again in a moment.",
   standup: STANDUP_BUSY_TEXT,
-  create_failed: "Got6 could not create the space.",
+  create_failed: "Got6 could not create the project.",
   bad_grant: "That folder is no longer ready. Try again.",
   folder_refused: "Got6 can't use that folder: it is your home folder, or one of Got6's own.",
   not_a_repo: "That folder is not a git repository, so Got6 can't use it.",

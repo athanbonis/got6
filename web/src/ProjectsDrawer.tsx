@@ -1,4 +1,5 @@
-import { useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { LEAD_ASK_EVENT } from "./askLead.js"
 import { createPortal } from "react-dom"
 import type { ProjectLine } from "./leadChat.js"
 import { useSwipeShut } from "./sideDrawer.js"
@@ -23,12 +24,19 @@ export function ProjectsDrawer({ lines, slot, children }: ProjectsDrawerProps) {
   }
   const { listColumn, onListClick, onListKey } = useFoldedList(open, () => setOpen(false), () => undefined)
   useSwipeShut(open, close)
+  // A menu here asked the lead: the drawer shuts so the lead's chat shows.
+  useEffect(() => {
+    if (!open) return
+    const shut = (): void => setOpen(false)
+    window.addEventListener(LEAD_ASK_EVENT, shut)
+    return () => window.removeEventListener(LEAD_ASK_EVENT, shut)
+  }, [open])
   const waiting = lines.filter((line) => line.tone === "needs").length
   return (
     <>
       {slot !== null &&
         createPortal(
-          <button ref={button} type="button" className="projects-button" aria-expanded={open} aria-label={waiting === 0 ? "Spaces" : `Spaces, ${waiting} need${waiting === 1 ? "s" : ""} you`} onClick={() => setOpen(!open)}>
+          <button ref={button} type="button" className="projects-button" aria-expanded={open} aria-label={waiting === 0 ? "Projects" : `Projects, ${waiting} need${waiting === 1 ? "s" : ""} you`} onClick={() => setOpen(!open)}>
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
               <path d="M3 5.5h14M3 10h14M3 14.5h9" />
             </svg>
@@ -42,7 +50,7 @@ export function ProjectsDrawer({ lines, slot, children }: ProjectsDrawerProps) {
             <div
               className="projects-drawer"
               role="dialog"
-              aria-label="Spaces"
+              aria-label="Projects"
               ref={listColumn}
               onClick={onListClick}
               onKeyDown={(event) => {

@@ -171,9 +171,9 @@ export function LeadShellFrame(props: Props) {
                 speed={shellSpeed(working)}
                 gap={gap}
                 {...(tap === null ? {} : { onToggle: () => send(tap) })}
-                label={open ? `Shell, open: ${props.summary}. Press outside the names to close the rings.` : `Shell: ${props.summary}. Press to open it into one ring per space.`}
+                label={open ? `Shell, open: ${props.summary}. Press outside the names to close the rings.` : `Shell: ${props.summary}. Press to open it into one ring per project.`}
               />
-              <ul className="ls-rows" data-open={open ? "1" : undefined} aria-label="Spaces">
+              <ul className="ls-rows" data-open={open ? "1" : undefined} aria-label="Projects">
                 {rows.map((row) => (
                   <li key={row.id} style={{ left: row.x, top: row.y, width: row.w }}>
                     <button type="button" className={`ls-row${picked === row.id ? " picked" : ""}${row.hot ? " needs" : row.working ? " working" : ""}${row.faint ? " faint" : ""}`} tabIndex={open ? 0 : -1} aria-pressed={phone ? undefined : picked === row.id} onClick={() => pressRow(row.id)}>

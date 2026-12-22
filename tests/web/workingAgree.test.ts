@@ -37,9 +37,9 @@ test("header, layer labels, busy flags and the screen-reader line agree on who i
   expect(layers.map((l) => l.sub)).toEqual(["3 of 4 working", "permission waits", "1 agent · idle"])
   expect(layers.map((l) => l.hot)).toEqual([false, true, false])
   expect(overallState(acts)).toBe("needs")
-  expect(shellSummary(acts)).toBe("1 space needs you")
+  expect(shellSummary(acts)).toBe("1 project needs you")
   expect(overallState(acts.filter((a) => a.id !== "w2"))).toBe("working")
-  expect(shellSummary(acts.filter((a) => a.id !== "w2"))).toBe("3 agents working across 2 spaces")
+  expect(shellSummary(acts.filter((a) => a.id !== "w2"))).toBe("3 agents working across 2 projects")
   // The lone tiny shell counts helpers and coordinating work too.
   expect(tinyShellState([agents[1]!], false)).toBe("working")
   expect(tinyShellState([agents[2]!], false)).toBe("working")

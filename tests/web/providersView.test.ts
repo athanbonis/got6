@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { pickerOptions, LOCAL_HINTS, LOCAL_URL, changedFields, draftOf, fieldsFor, isProvidersList, keyLine, mergeDraft, needsSetup, newDraft, pickableProviders, providerErrorText, providerPatch, removeQuestion, takesKey, testAnswerOf, testBlocked, usedByText, type ProviderItem, type ProviderType, plainHttpWarning } from "../../web/src/providersView.js"
+import { ADDABLE_TYPES, pickerOptions, LOCAL_HINTS, LOCAL_URL, changedFields, draftOf, fieldsFor, isProvidersList, keyLine, mergeDraft, needsSetup, newDraft, pickableProviders, providerErrorText, providerPatch, removeQuestion, takesKey, testAnswerOf, testBlocked, usedByText, type ProviderItem, type ProviderType, plainHttpWarning } from "../../web/src/providersView.js"
 
 const config = { enabled: true, keyEnv: "K", baseUrl: "", region: "", profile: "", model: "" }
 const used = { spaces: 0, agents: 0, lead: false }
@@ -76,10 +76,10 @@ test("the key line says what is set, and shows at most the last 4", () => {
 
 test("removing asks first and says who uses it", () => {
   expect(removeQuestion(item("openrouter"))).toBe("Remove Mine? Its saved key is deleted too.")
-  expect(usedByText({ spaces: 2, agents: 1, lead: false })).toBe("2 spaces and 1 agent use it")
-  expect(usedByText({ spaces: 1, agents: 0, lead: false })).toBe("1 space uses it")
+  expect(usedByText({ spaces: 2, agents: 1, lead: false })).toBe("2 projects and 1 agent use it")
+  expect(usedByText({ spaces: 1, agents: 0, lead: false })).toBe("1 project uses it")
   expect(usedByText({ spaces: 0, agents: 0, lead: true })).toBe("the lead uses it")
-  expect(removeQuestion(item("openrouter", {}, { usedBy: { spaces: 1, agents: 0, lead: false } }))).toContain("1 space uses it, and will refuse to start")
+  expect(removeQuestion(item("openrouter", {}, { usedBy: { spaces: 1, agents: 0, lead: false } }))).toContain("1 project uses it, and will refuse to start")
 })
 
 test("the picker shows the shown name, which tells two of one label apart", () => {
@@ -115,4 +115,12 @@ test("Test needs an address only for types that take one", () => {
   expect(testBlocked(item("anthropic-compatible", { baseUrl: "https://api.example.com" }))).toBeNull()
   expect(testBlocked(item("local"))).toBe("Add an address to test.")
   expect(testBlocked(item("local", { baseUrl: "http://localhost:11434" }))).toBeNull()
+})
+
+test("Bedrock is hidden until tested: not addable or pickable, but a saved one that is on stays chosen", () => {
+  expect(ADDABLE_TYPES).not.toContain("bedrock")
+  const on = { ...list, providers: list.providers.map((item) => ({ ...item, config: { ...item.config, enabled: true } })) }
+  expect(pickableProviders(on, "claude").map((item) => item.id)).toEqual(["openrouter"])
+  expect(pickerOptions(on, null).map((one) => one.id)).toEqual(["openrouter"])
+  expect(pickerOptions(on, "bedrock")).toEqual([{ id: "openrouter", label: "OpenRouter" }, { id: "bedrock", label: "Amazon Bedrock" }])
 })

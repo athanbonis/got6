@@ -15,12 +15,20 @@ const SNAPSHOT: EngineSnapshot = { spaces: [{ id: "w1", label: "Garden" }], agen
 let dir: string
 let app: FastifyInstance
 let store: ReturnType<typeof openProvidersStore>
+let clock = 1_000_000
+let fetches = 0
+let listUp = true
+const LIST = JSON.stringify({ data: [{ id: "openai/gpt-5", name: "GPT-5", pricing: { prompt: "0.00000125", completion: "0.00001" } }] })
 
 beforeEach(async () => {
   dir = await tempDir("got6-provider-routes-")
   app = Fastify()
   store = openProvidersStore({ dir: oldProviders(dir), env: () => ({ OR_KEY: KEY }) })
-  registerProviderRoutes(app, { store, supports: (kind) => kind === "claude", kinds: ["claude"], withFreshSnapshot: (_reply, change) => change(SNAPSHOT) })
+  registerProviderRoutes(app, { store, supports: (kind) => kind === "claude", kinds: ["claude"], withFreshSnapshot: (_reply, change) => change(SNAPSHOT), now: () => clock, fetch: async (url) => {
+    fetches++
+    if (!listUp) throw new Error("down")
+    return { status: 200, body: new Response(url.endsWith("/user") ? JSON.stringify({ data: [] }) : LIST).body }
+  } })
   await app.ready()
 })
 afterEach(async () => {
@@ -74,4 +82,22 @@ test("the lead cannot change any of it", async () => {
   expect((await call("PUT", "/api/providers/openrouter", { enabled: true }, headers)).statusCode).toBe(403)
   expect((await call("PUT", "/api/spaces/w1/provider", { provider: null }, headers)).statusCode).toBe(403)
   expect((await call("PUT", "/api/agents/m1/provider", { provider: null }, headers)).statusCode).toBe(403)
+})
+
+test("OpenRouter's live list: kept an hour, a failed read keeps the last good one, the lead cannot ask", async () => {
+  clock = 1_000_000
+  fetches = 0
+  listUp = true
+  await call("PUT", "/api/providers/openrouter", { enabled: true, keyEnv: "OR_KEY" })
+  const first = (await call("GET", "/api/providers/openrouter/models")).json()
+  expect(first).toEqual({ models: [{ id: "openai/gpt-5", name: "GPT-5", inM: 1.25, outM: 10, usable: true }], checkedAt: 1_000_000 })
+  const asked = fetches
+  clock += 30 * 60_000
+  expect((await call("GET", "/api/providers/openrouter/models")).json().checkedAt).toBe(1_000_000)
+  expect(fetches).toBe(asked)
+  clock += 60 * 60_000
+  listUp = false
+  expect((await call("GET", "/api/providers/openrouter/models")).json().checkedAt).toBe(1_000_000)
+  expect((await call("GET", "/api/providers/custom/models")).statusCode).toBe(502)
+  expect((await call("GET", "/api/providers/openrouter/models", undefined, { [LEAD_HEADER]: "1" })).statusCode).toBe(403)
 })

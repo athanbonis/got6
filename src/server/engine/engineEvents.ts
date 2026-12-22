@@ -7,7 +7,8 @@ import type { LimitWindow, RunLimits } from "./headless.js"
 export type EngineEvent =
   | { kind: "status"; paneId: string; status: AgentStatus }
   // activity: the id of the turn's "What it did" log, when the engine keeps one.
-  | { kind: "reply"; paneId: string; replyId: string; text: string; sessionId: string | null; activity?: string }
+  // wrote: the previewable files the turn wrote, when any.
+  | { kind: "reply"; paneId: string; replyId: string; text: string; sessionId: string | null; activity?: string; wrote?: string[] }
   // A quiet line in the agent's channel; it names the space and agent since the agent may be gone already.
   | { kind: "note"; paneId: string; workspaceId: string; agentName: string; text: string }
   // The agent's turn stopped at its plan's usage limit; pushed before its idle status. resetsAt in epoch ms.

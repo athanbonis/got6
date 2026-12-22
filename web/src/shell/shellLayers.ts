@@ -86,10 +86,10 @@ export function overallState(spaces: readonly SpaceActivity[], asks = 0): Overal
 export function shellSummary(spaces: readonly SpaceActivity[], asks = 0): string {
   const needs = spaces.filter((space) => space.needs).length
   const working = spaces.reduce((sum, space) => sum + space.working, 0)
-  if (needs > 0) return `${needs} ${needs === 1 ? "space needs" : "spaces need"} you`
+  if (needs > 0) return `${needs} ${needs === 1 ? "project needs" : "projects need"} you`
   if (asks > 0) return `${asks} ${asks === 1 ? "ask waits" : "asks wait"} for you`
-  if (working > 0) return `${working} ${working === 1 ? "agent" : "agents"} working across ${spaces.length} ${spaces.length === 1 ? "space" : "spaces"}`
-  return `${spaces.length} ${spaces.length === 1 ? "space" : "spaces"} · all quiet`
+  if (working > 0) return `${working} ${working === 1 ? "agent" : "agents"} working across ${spaces.length} ${spaces.length === 1 ? "project" : "projects"}`
+  return `${spaces.length} ${spaces.length === 1 ? "project" : "projects"} · all quiet`
 }
 
 // Working counts come from workingBySpace (shellSpaceRows), the rule the Spaces header uses.

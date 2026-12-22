@@ -324,7 +324,7 @@ function KindAccountsView({ entry, usage, reload, statuses, reloadStatuses }: { 
           {error}
         </div>
       )}
-      <div className="desc">Fallback only picks the account for a new start or a handover, never for a running agent. The usual login cannot be removed. The default is where new agents and the lead's next session start when neither the agent nor its space picks one; running agents keep theirs.</div>
+      <div className="desc">Fallback only picks the account for a new start or a handover, never for a running agent. The usual login cannot be removed. The default is where new agents and the lead's next session start when neither the agent nor its project picks one; running agents keep theirs.</div>
       {ask !== null && (
         <Dialog label={ask.action === "remove" ? `Remove ${ask.account.label}` : `${own ? "Forget" : "Delete login data of"} ${ask.account.label}`} size="narrow" onClose={() => setAsk(null)}>
           <div className="manage-form">

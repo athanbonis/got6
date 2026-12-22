@@ -34,7 +34,7 @@ function fakes(opts: { taken?: string[]; cloneFails?: string[]; resume?: StartRe
   }
 }
 
-test("each ticked project is made once, in order: clone then space; plain folders get a plain space", async () => {
+test("each ticked project is made once, in order: clone then project; plain folders get a plain project", async () => {
   const { calls, deps } = fakes()
   const seen: ImportRow[] = []
   const rows = importRows([project({}), project({ name: "notes", repo: null, folder: "/w/notes" })])
@@ -75,7 +75,7 @@ test("a row with its resume box on is made on its own folder, approved, then one
   expect(importText(out[0])).toBe("made, session resumed")
 })
 
-test("unticking resume keeps today's way: a GitHub repo is cloned, a plain folder gets an empty space", async () => {
+test("unticking resume keeps today's way: a GitHub repo is cloned, a plain folder gets an empty project", async () => {
   const { calls, deps } = fakes()
   const off = new Set(["acme/shop"])
   const rows = importRows([withSession(), withSession({ name: "notes", repo: null, folder: "/w/notes" })], { resumeOff: off })
@@ -84,7 +84,7 @@ test("unticking resume keeps today's way: a GitHub repo is cloned, a plain folde
   expect(calls).toEqual(["clone acme/shop", "create shop /got6/acme/shop"])
 })
 
-test("a typed folder follows the same rule: resume off, a GitHub repo clones and a plain folder gets an empty space", async () => {
+test("a typed folder follows the same rule: resume off, a GitHub repo clones and a plain folder gets an empty project", async () => {
   const { calls, deps } = fakes()
   const rows = importRows([project({ name: "notes", repo: null, folder: "/w/notes" }), withSession()], { resumeOff: new Set(["acme/shop"]) })
   expect(rows.map((r) => r.outside)).toEqual([null, null])
@@ -101,7 +101,7 @@ test("a typed folder with its resume box on is made on itself and resumed", asyn
   expect(calls).toEqual(["create notes /w/notes approved", "resume w-notes claude:sess-1"])
 })
 
-test("a resume that fails leaves the space and says why; a refused approval fails the row", async () => {
+test("a resume that fails leaves the project and says why; a refused approval fails the row", async () => {
   const failing = fakes({ resume: { ok: false, error: "session_not_found" } })
   const [row] = await importAll(importRows([withSession()]), failing.deps, () => undefined)
   expect(row.status).toBe("done")
@@ -111,13 +111,13 @@ test("a resume that fails leaves the space and says why; a refused approval fail
   expect([bad.status, bad.error]).toEqual(["failed", "Got6 can't use that folder: it is your home folder, or one of Got6's own."])
 })
 
-test("a resume that throws is a note, not a failed space", async () => {
+test("a resume that throws is a note, not a failed project", async () => {
   const { deps } = fakes()
   const [row] = await importAll(importRows([withSession()]), { ...deps, resume: async () => Promise.reject(new Error("x")) }, () => undefined)
   expect([row.status, row.resumed]).toEqual(["done", { failed: "Could not reach Got6. Try again." }])
 })
 
-test("a create whose answer was lost: the retry takes the space it finds, then resumes; never a second space", async () => {
+test("a create whose answer was lost: the retry takes the project it finds, then resumes; never a second project", async () => {
   const { calls, deps } = fakes()
   let dropped = false
   const flaky: typeof deps = {
@@ -136,7 +136,7 @@ test("a create whose answer was lost: the retry takes the space it finds, then r
   expect(calls).toEqual(["create shop /w/shop approved", "resume w-shop claude:sess-1"])
 })
 
-test("a lost answer with no space behind it is asked again", async () => {
+test("a lost answer with no project behind it is asked again", async () => {
   const { calls, deps } = fakes()
   const lost: LostCreate = { name: "shop", before: [] }
   const again = await importOne({ ...importRows([project({})])[0], lost }, deps, () => undefined)
@@ -144,26 +144,26 @@ test("a lost answer with no space behind it is asked again", async () => {
   expect(calls).toEqual(["clone acme/shop", "create shop /got6/acme/shop"])
 })
 
-test("a space of that name that was there before is never taken as ours", async () => {
+test("a project of that name that was there before is never taken as ours", async () => {
   const { calls, deps } = fakes({ taken: ["shop"] })
   const lost: LostCreate = { name: "shop", before: ["old-shop"] }
   await importOne({ ...importRows([project({})])[0], lost }, deps, () => undefined)
   expect(calls).toEqual(["clone acme/shop", "create shop /got6/acme/shop", "create shop-2 /got6/acme/shop"])
 })
 
-test("when the spaces can't be read nothing is made", async () => {
+test("when the projects can't be read nothing is made", async () => {
   const { calls, deps } = fakes()
   const out = await importOne(importRows([project({ repo: null })])[0], { ...deps, spaces: async () => null }, () => undefined)
   expect(out.status).toBe("failed")
   expect(calls).toEqual([])
 })
 
-test("the line above the rows never claims a space that failed", () => {
+test("the line above the rows never claims a project that failed", () => {
   const rows = (...statuses: ImportRow["status"][]): ImportRow[] => statuses.map((status, n) => ({ key: `a/${n}`, name: `${n}`, repo: `a/${n}`, status, error: null, outside: null, resumed: null }))
   expect(importLine(rows("done", "failed", "creating"))).toContain("You can go on.")
   expect(importLine(rows("failed", "waiting"))).toContain("You can go on.")
-  expect(importLine(rows("done", "done"))).toBe("Your spaces are on the Lead page.")
-  expect(importLine(rows("done"))).toBe("Your space is on the Lead page.")
+  expect(importLine(rows("done", "done"))).toBe("Your projects are on the Lead page.")
+  expect(importLine(rows("done"))).toBe("Your project is on the Lead page.")
   expect(importLine(rows("done", "failed", "done"))).toBe("2 of 3 made, on the Lead page. 1 failed: retry it here.")
   expect(importLine(rows("done", "failed", "failed"))).toBe("1 of 3 made, on the Lead page. 2 failed: retry them here.")
   expect(importLine(rows("failed", "failed"))).toBe("All of them failed. Retry them here.")

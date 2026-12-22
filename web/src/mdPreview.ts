@@ -31,12 +31,7 @@ export function mdContentFrom(body: unknown): MdContent {
   return typeof record.text === "string" ? { kind: "text", text: record.text } : { kind: "failed" }
 }
 
-const MAX_MD_CHIPS = 4
-
-// One chip per file, in text order, at most four.
-export function mdChipPaths(links: readonly { path: string }[]): string[] {
-  return [...new Set(links.map((link) => link.path))].slice(0, MAX_MD_CHIPS)
-}
+export { mdChipPaths } from "../../src/shared/previewChips.js"
 
 export function mdContentMessage(content: Exclude<MdContent, { kind: "text" }>): string {
   switch (content.kind) {

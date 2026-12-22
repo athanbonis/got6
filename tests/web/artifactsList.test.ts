@@ -12,7 +12,7 @@ test("the heading says what was found", () => {
   const page = { name: "a.html", path: "p", at: 1 }
   expect(artifactsHeading({ kind: "loading" })).toMatch(/Looking/)
   expect(artifactsHeading({ kind: "failed" })).toMatch(/Could not/)
-  expect(artifactsHeading({ kind: "ready", pages: [] })).toBe("No design pages in this space yet.")
-  expect(artifactsHeading({ kind: "ready", pages: [page] })).toBe("Design pages in this space (1):")
-  expect(artifactsHeading({ kind: "ready", pages: [page, page, page] })).toBe("Design pages in this space (3 newest):")
+  expect(artifactsHeading({ kind: "ready", pages: [] })).toBe("No design pages in this project yet.")
+  expect(artifactsHeading({ kind: "ready", pages: [page] })).toBe("Design pages in this project (1):")
+  expect(artifactsHeading({ kind: "ready", pages: [page, page, page] })).toBe("Design pages in this project (3 newest):")
 })

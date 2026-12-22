@@ -4,6 +4,7 @@ import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { isRecord } from "../../shared/guards.js"
 import { checkKeyValue, checkLabel, checkModelId, checkProviderConfig, defaultLabel, EMPTY_PROVIDER, isProviderId, isProviderType, keyBinding, keyEnding, LOCAL_DEFAULT_URL, OLD_PROVIDER, OLD_PROVIDER_IDS, providerStartEnv, type ProviderConfig, type ProviderEntry, type ProviderId, type ProviderType } from "../engine/claude/claudeProviders.js"
+import { loadOpenRouterModels, type LiveModel } from "./openRouterModels.js"
 import { writeAtomically } from "../core/folders.js"
 import { keepCopy, openProviderSecrets } from "./providerSecrets.js"
 import { probeModels, type ProbeFetch, type ProbeResult } from "./providerProbe.js"
@@ -59,12 +60,20 @@ export interface ProvidersStore {
   clearKey(id: ProviderId): Promise<boolean>
   // Asks the entry's own saved address for its models list; null when the entry is not there or has no address to ask.
   test(id: ProviderId, fetch: ProbeFetch): Promise<ProbeResult | null>
+  // OpenRouter's live list with prices, greyed by what the entry's key may use; null when the entry is not OpenRouter or the
+  // list cannot be read. The key goes only into the request header.
+  liveModels(id: ProviderId, fetch: ProbeFetch): Promise<LiveModel[] | null>
   // A space's provider; null goes back to the normal login. False when that provider is off or not there.
   setSpace(space: SpaceKey, id: ProviderId | null): Promise<boolean>
   spaceChoice(space: SpaceKey): ProviderId | null
   // An agent's own choice, only before its first run (false after). The agent beats its space.
   setAgent(agent: AgentKey, id: ProviderId | null, model?: string | null): Promise<boolean>
   agentChoice(agent: AgentKey): ProviderId | null
+  // A switch of place for an agent that has run: its pin moves to id (null: the kind's own login) with the provider's model;
+  // its next run, fresh or resumed, uses it. False when that provider is off or not there, or the model is not an id.
+  switchAgent(agent: AgentKey, id: ProviderId | null, model?: string | null): Promise<boolean>
+  // The provider's model the agent is pinned to; null when none is set for it.
+  agentModel(agent: AgentKey): string | null
   hasStarted(agent: AgentKey): boolean
   // The provider the agent started on; null for the normal login.
   startedProvider(agent: AgentKey): ProviderId | null
@@ -343,6 +352,12 @@ export function openProvidersStore(deps: ProvidersDeps): ProvidersStore & { sett
       const key = pastedFor(entry) ?? (entry.config.keyEnv === "" ? null : checkKeyValue(env()[entry.config.keyEnv] ?? ""))
       return probeModels({ baseUrl, key }, doFetch)
     },
+    async liveModels(id, doFetch) {
+      const entry = find(id)
+      if (entry === undefined || entry.type !== "openrouter") return null
+      const key = pastedFor(entry) ?? (entry.config.keyEnv === "" ? null : checkKeyValue(env()[entry.config.keyEnv] ?? ""))
+      return loadOpenRouterModels(key, doFetch)
+    },
     async setSpace(space, id) {
       if (id !== null && !isOn(id)) return false
       const d = load()
@@ -360,6 +375,15 @@ export function openProvidersStore(deps: ProvidersDeps): ProvidersStore & { sett
       return true
     },
     agentChoice: (agent) => pinnedOf(agent)?.provider ?? null,
+    async switchAgent(agent, id, model = null) {
+      if (id !== null && !isOn(id)) return false
+      if (model !== null && checkModelId(model) === null) return false
+      const d = load()
+      const rest = d.agents.filter((a) => !same(agent)(a))
+      await save({ ...d, agents: [...rest, { ...agent, provider: id, started: true as const, ...(id === null || model === null ? {} : { model }) }].slice(-MAX_AGENTS) })
+      return true
+    },
+    agentModel: (agent) => pinnedOf(agent)?.model ?? null,
     hasStarted: (agent) => pinnedOf(agent)?.started === true,
     startedProvider: (agent) => {
       const pinned = pinnedOf(agent)

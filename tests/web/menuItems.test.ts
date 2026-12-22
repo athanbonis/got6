@@ -25,17 +25,17 @@ function agent(extra: Partial<Agent> = {}): Agent {
 
 const ids = (items: readonly { id: string }[]): string[] => items.map((item) => item.id)
 
-test("a space gets rename, close and new agent while the engine is up, nothing otherwise", () => {
+test("a project gets rename, move to group, emoji, new agent and delete while the engine is up, nothing otherwise", () => {
   expect(spaceMenuItems(true)).toEqual([
-    { id: "rename", label: "Rename space", icon: "rename", danger: false },
+    { id: "rename", label: "Rename project", icon: "rename", danger: false },
+    { id: "group", label: "Move to group", icon: "folder", danger: false },
     { id: "emoji", label: "Change emoji…", icon: "emoji", danger: false },
-    { id: "close", label: "Close space", icon: "close", danger: true },
     { id: "newAgent", label: "New agent", icon: "newAgent", danger: false },
-    { id: "group", label: "Move to group…", icon: "folder", danger: false },
+    { id: "close", label: "Delete project", icon: "trash", danger: true },
   ])
   expect(spaceMenuItems(false)).toEqual([])
-  expect(ids(spaceMenuItems(true, { up: true, down: false }))).toEqual(["rename", "emoji", "close", "newAgent", "group", "moveUp"])
-  expect(ids(spaceMenuItems(true, { up: true, down: true })).slice(-2)).toEqual(["moveUp", "moveDown"])
+  expect(ids(spaceMenuItems(true, { up: true, down: false }))).toEqual(["rename", "group", "emoji", "newAgent", "moveUp", "close"])
+  expect(ids(spaceMenuItems(true, { up: true, down: true })).slice(-3)).toEqual(["moveUp", "moveDown", "close"])
   expect(spaceMenuItems(false, { up: true, down: true })).toEqual([])
 })
 

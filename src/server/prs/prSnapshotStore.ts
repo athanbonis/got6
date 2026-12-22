@@ -8,7 +8,10 @@ import type { PrSnapshot } from "./prEvents.js"
 
 export const PR_SNAPSHOTS_FILE = "pr-snapshots.json"
 // The file's format version. Bump it when the parser or the snapshot shape changes; an older or unversioned file is dropped, so the first poll only saves a new baseline.
-export const PR_SNAPSHOT_VERSION = 2
+export const PR_SNAPSHOT_VERSION = 3
+// Version 2 counted every comment from the gh login as quiet; its snapshots are kept without those counts, so the first
+// look after the update tells no comments (not known) but still tells state and check changes.
+const QUIET_BY_LOGIN_VERSION = 2
 
 export interface PrSnapshotStore {
   initial: ReadonlyMap<string, PrSnapshot>
@@ -37,7 +40,16 @@ export function parseSnapshotFile(raw: string | null): Map<string, PrSnapshot> {
   const found = new Map<string, PrSnapshot>()
   try {
     const parsed: unknown = JSON.parse(raw ?? "")
-    if (isRecord(parsed) && parsed.version === PR_SNAPSHOT_VERSION && isRecord(parsed.prs)) for (const [key, value] of Object.entries(parsed.prs)) if (isSnapshot(value)) found.set(key, value)
+    if (!isRecord(parsed) || !isRecord(parsed.prs) || (parsed.version !== PR_SNAPSHOT_VERSION && parsed.version !== QUIET_BY_LOGIN_VERSION)) return found
+    const old = parsed.version === QUIET_BY_LOGIN_VERSION
+    for (const [key, value] of Object.entries(parsed.prs)) {
+      if (!isSnapshot(value)) continue
+      if (!old) found.set(key, value)
+      else {
+        const { quietComments: _comments, quietInline: _inline, ...rest } = value
+        found.set(key, rest)
+      }
+    }
   } catch {
     // Nothing known.
   }

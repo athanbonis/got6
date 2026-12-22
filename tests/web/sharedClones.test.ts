@@ -3,13 +3,13 @@ import { blockedText, duplicateText, fetchedText, isDuplicatesView, mergeable, m
 
 const group = { github: "acme/api", keep: { id: "a", path: "/g/acme/api" }, duplicates: [{ id: "b", name: "api", path: "/g/projects/api", worktrees: 1, ok: true }, { id: "c", name: "api", path: "/g/x/api", worktrees: 0, ok: false, why: "it has a stash" }] }
 
-test("shared text counts spaces and never names them", () => {
-  expect(sharedWithText(0)).toBe("only this space")
-  expect(sharedWithText(1)).toBe("shared with 1 other space")
-  expect(sharedWithText(3)).toBe("shared with 3 other spaces")
+test("shared text counts projects and never names them", () => {
+  expect(sharedWithText(0)).toBe("only this project")
+  expect(sharedWithText(1)).toBe("shared with 1 other project")
+  expect(sharedWithText(3)).toBe("shared with 3 other projects")
   expect(setupSharedNote(0)).toBeNull()
-  expect(setupSharedNote(1)).toBe("Applies to this space and 1 other.")
-  expect(setupSharedNote(4)).toBe("Applies to this space and 4 others.")
+  expect(setupSharedNote(1)).toBe("Applies to this project and 1 other.")
+  expect(setupSharedNote(4)).toBe("Applies to this project and 4 others.")
 })
 
 test("fetched text is plain", () => {
@@ -37,7 +37,7 @@ test("banner, blockers and result texts", () => {
   expect(oldCopyText("/p")).toContain("delete it yourself")
 })
 
-test("one sign-in line for the whole space, only while a clone needs it", () => {
+test("one sign-in line for the whole project, only while a clone needs it", () => {
   expect(signInNote([])).toBeNull()
   expect(signInNote([{}, {}])).toBeNull()
   expect(signInNote([{ needsSignIn: true }, { needsSignIn: true }])).toBe("Couldn't fetch: sign in to GitHub")

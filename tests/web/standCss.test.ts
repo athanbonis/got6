@@ -30,6 +30,12 @@ test("Where we stand sits in the box's bottom row, muted, and drops its text in 
   expect(bubbles).toMatch(/@container composer-box \(max-width: \d+px\) \{\s*\.stand-label \{\s*display:\s*none/)
 })
 
+test("Where we stand keeps the group's gap from Send", () => {
+  const gap = rule(".lead-aside").match(/gap:\s*(\d+px)/)?.[1]
+  expect(gap).toBeDefined()
+  expect(rule(".composer-aside-row")).toMatch(new RegExp(`margin-right:\\s*${gap}`))
+})
+
 test("the row comes after the deck, right above the box, and holds the working line", () => {
   const channel = readFileSync(path.resolve("web/src/Channel.tsx"), "utf8")
   const deck = channel.indexOf("{props.aboveComposer}")

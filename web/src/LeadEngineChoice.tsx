@@ -4,7 +4,8 @@ import { fetchLeadEngine, saveLeadEngine } from "./leadEngineApi.js"
 import { LEAD_ENGINE_LATER, LEAD_ENGINE_NAME, LEAD_ENGINE_NOTE, LEAD_ENGINE_READ_ONLY, leadEngineSaveText, leadRowModel, LEAD_ENGINE_LOAD_FAILED, leadEngineStage, type LeadEngineBody, type LeadEngineView } from "./leadEngineRow.js"
 
 // What runs the lead: automatic, an agent's own login, or an API provider. Read-only on a paired device (the server refuses too).
-export function LeadEngineChoice({ readOnly = onDevicePage, onChanged }: { readOnly?: boolean; onChanged?: () => void }) {
+// onPicker, given while the lead runs, opens the model picker for its model, effort and place.
+export function LeadEngineChoice({ readOnly = onDevicePage, onChanged, onPicker = null }: { readOnly?: boolean; onChanged?: () => void; onPicker?: (() => void) | null }) {
   const [view, setView] = useState<LeadEngineView | null>(null)
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
@@ -58,6 +59,11 @@ export function LeadEngineChoice({ readOnly = onDevicePage, onChanged }: { readO
           </button>
         ))}
       </div>
+      {onPicker !== null && !readOnly && (
+        <button type="button" className="link small lead-picker" aria-haspopup="dialog" onClick={onPicker}>
+          Model and effort…
+        </button>
+      )}
       {(failed ?? model.problem) !== null && (
         <p className="problem" role="alert">
           {failed ?? model.problem}

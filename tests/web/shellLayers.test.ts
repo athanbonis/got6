@@ -3,7 +3,7 @@ import { defaultLayers, withAsks, chooseLayers, MAX_LAYERS, MIN_LAYERS, overallS
 
 const space = (id: string, agents: number, working: number, needs = false): SpaceActivity => ({ id, name: id, agents, working, needs })
 
-test("up to eight spaces each get a layer, in their own order", () => {
+test("up to eight projects each get a layer, in their own order", () => {
   const layers = chooseLayers([space("harbor", 2, 1), space("quarry", 1, 0), space("atlas", 3, 3)])
   expect(layers.filter((l) => l.label !== null).map((l) => l.id)).toEqual(["harbor", "quarry", "atlas"])
   expect(layers.some((l) => l.id === "more")).toBe(false)
@@ -29,12 +29,12 @@ test("the kept layers stay in their own order, not in rank order", () => {
   expect(ids.at(-1)).toBe("more")
 })
 
-test("a needs-you space is hot and says what waits", () => {
+test("a needs-you project is hot and says what waits", () => {
   const [layer] = chooseLayers([{ ...space("fieldnotes", 1, 0, true), ask: "Decision" }])
   expect(layer).toMatchObject({ hot: true, sub: "decision waits" })
 })
 
-test("few spaces get quiet unnamed layers up to the minimum", () => {
+test("few projects get quiet unnamed layers up to the minimum", () => {
   expect(chooseLayers([])).toHaveLength(MIN_LAYERS)
   expect(chooseLayers([]).every((l) => l.label === null)).toBe(true)
 })
@@ -43,9 +43,9 @@ test("overall state and summary", () => {
   expect(overallState([space("a", 1, 0)])).toBe("idle")
   expect(overallState([space("a", 1, 1)])).toBe("working")
   expect(overallState([space("a", 1, 1), space("b", 1, 0, true)])).toBe("needs")
-  expect(shellSummary([space("a", 2, 2), space("b", 1, 0)])).toBe("2 agents working across 2 spaces")
-  expect(shellSummary([space("a", 1, 0, true)])).toBe("1 space needs you")
-  expect(shellSummary([space("a", 1, 0)])).toBe("1 space · all quiet")
+  expect(shellSummary([space("a", 2, 2), space("b", 1, 0)])).toBe("2 agents working across 2 projects")
+  expect(shellSummary([space("a", 1, 0, true)])).toBe("1 project needs you")
+  expect(shellSummary([space("a", 1, 0)])).toBe("1 project · all quiet")
 })
 
 test("only working that ends reads as finished", () => {
@@ -54,7 +54,7 @@ test("only working that ends reads as finished", () => {
   expect(settled("needs", "idle")).toBe(false)
 })
 
-test("activities count each space's live agents, working from the shared count", () => {
+test("activities count each project's live agents, working from the shared count", () => {
   const lines = [{ id: "w1", name: "harbor", tone: "ok" as const, state: "Working" }, { id: "w2", name: "quarry", tone: "needs" as const, state: "Permission" }]
   const agents = [
     { workspaceId: "w1", status: "working", gone: false },
@@ -68,15 +68,15 @@ test("activities count each space's live agents, working from the shared count",
   ])
 })
 
-test("an Allow/Deny on the lead's own pane turns the shell orange, as in the Spaces header", () => {
+test("an Allow/Deny on the lead's own pane turns the shell orange, as in the Projects header", () => {
   const quiet = [space("harbor", 2, 1), space("quarry", 1, 0)]
   expect(overallState(quiet)).toBe("working")
   expect(overallState(quiet, 1)).toBe("needs")
   expect(shellSummary(quiet, 1)).toBe("1 ask waits for you")
-  expect(shellSummary([space("harbor", 1, 0, true)], 2)).toBe("1 space needs you")
+  expect(shellSummary([space("harbor", 1, 0, true)], 2)).toBe("1 project needs you")
 })
 
-test("a blocked agent makes its space need the owner; a blocked lead does not mark a space", () => {
+test("a blocked agent makes its project need the owner; a blocked lead does not mark a project", () => {
   const lines = [{ id: "w1", name: "harbor", tone: "ok" as const, state: "Working" }]
   const blocked = [{ workspaceId: "w1", gone: false, status: "blocked" }]
   expect(spaceActivities(lines, blocked, new Map())[0]).toMatchObject({ needs: true, ask: "Permission" })
@@ -86,7 +86,7 @@ test("a blocked agent makes its space need the owner; a blocked lead does not ma
   expect(spaceActivities(lines, [{ ...blocked[0], gone: true }], new Map())[0].needs).toBe(false)
 })
 
-test("an ask no space layer shows turns the whole shell orange; a hot layer keeps it to that layer", () => {
+test("an ask no project layer shows turns the whole shell orange; a hot layer keeps it to that layer", () => {
   const quiet = chooseLayers([space("harbor", 2, 1)])
   expect(withAsks(quiet, 0)).toBe(quiet)
   expect(withAsks(quiet, 1).every((layer) => layer.hot)).toBe(true)
@@ -94,14 +94,14 @@ test("an ask no space layer shows turns the whole shell orange; a hot layer keep
   expect(withAsks(hot, 1).map((layer) => layer.hot)).toEqual(hot.map((layer) => layer.hot))
 })
 
-test("a layer is working when its space has working agents and nothing waits", () => {
+test("a layer is working when its project has working agents and nothing waits", () => {
   const [busy, idle, empty] = chooseLayers([space("a", 2, 1), space("b", 2, 0), space("c", 0, 0)])
   expect(busy.working).toBe(true)
   expect(idle.working).toBe(false)
   expect(empty.working).toBe(false)
 })
 
-test("hot wins: a space that works and waits is orange, not tinted", () => {
+test("hot wins: a project that works and waits is orange, not tinted", () => {
   const [layer] = chooseLayers([space("a", 2, 2, true)])
   expect(layer).toMatchObject({ hot: true, working: false })
   expect(withAsks(chooseLayers([space("a", 2, 2)]), 1).some((l) => l.working)).toBe(false)

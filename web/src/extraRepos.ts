@@ -63,11 +63,11 @@ export function extraReposText(error: ExtraReposSaveError, repo?: string): strin
     case "not_a_repo":
       return `${which} is not a git repository.`
     case "same_repo":
-      return `${which} is this space's own repo.`
+      return `${which} is this project's own repo.`
     case "busy":
       return "Got6 is busy. Try again in a moment."
     case "not_found":
-      return "This space is gone."
+      return "This project is gone."
     case "network":
       return "Could not reach Got6. Try again."
     case "signed_out":

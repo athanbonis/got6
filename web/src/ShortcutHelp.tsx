@@ -2,8 +2,8 @@ import { Dialog } from "./Dialog.js"
 
 const ROWS: ReadonlyArray<readonly [string, string]> = [
   ["Ctrl+K (Cmd+K)", "A link, in the message box"],
-  ["Alt+↑ / Alt+↓", "Previous / next space"],
-  ["Alt+Shift+↑ / Alt+Shift+↓", "Previous / next unread space"],
+  ["Alt+↑ / Alt+↓", "Previous / next project"],
+  ["Alt+Shift+↑ / Alt+Shift+↓", "Previous / next unread project"],
   ["↑ / ↓ or k / j", "Select a message"],
   ["Enter", "Open Details"],
   ["r", "Mention the selected agent"],
@@ -14,7 +14,7 @@ const ROWS: ReadonlyArray<readonly [string, string]> = [
   ["Ctrl+E", "Code in the message box; on several lines, a code block"],
   ["Ctrl+Enter", "Send from inside a code block, where Enter adds a line"],
   ["Ctrl+Shift+8 / Ctrl+Shift+7", "Bulleted / numbered list in the message box"],
-  ["Shift+F10 or Menu key", "Actions for the focused space, agent or message"],
+  ["Shift+F10 or Menu key", "Actions for the focused project, agent or message"],
   ["Esc", "Close, or clear the selection"],
   ["?", "Show or hide this list"],
 ]

@@ -198,7 +198,7 @@ export function isFirstRun(spaces: readonly Pick<Space, "id">[], deskId: string 
 }
 
 export const FIRST_RUN_EXAMPLES: readonly string[] = [
-  "Set up a space for org/billing and fix the flaky tests",
+  "Set up a project for org/billing and fix the flaky tests",
   "Review my open PRs and tell me what's ready",
   "Bump dependencies in org/web, one PR",
 ]

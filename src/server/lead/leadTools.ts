@@ -30,6 +30,7 @@ import { memoryForPrompt } from "./leadMemory.js"
 import { cardTargets, type NewDoneEntry } from "../../shared/leadDone.js"
 import { checkStartAgentInput, LEAD_AGENT_CAP_DEFAULT, liveStarted, type LeadAgentResult, type StartAgentInput } from "./leadAgents.js"
 import { GROUP_OPS, type LeadSpaces } from "./leadSpaces.js"
+import { projectAsksParagraph } from "./projectAsks.js"
 import type { ChangeResult } from "./leadStructural.js"
 import type { LeadSettings } from "./leadSettings.js"
 import { describeSchedule, type Job } from "../../shared/schedule.js"
@@ -1313,6 +1314,7 @@ export function leadIntroText(name: string, memory: string, mode?: string, style
     `If a task or answer needs a connection that is missing (a tool, repo or account an agent can't reach), say so in your answer.`,
     `Connectors (Slack, Gmail, Calendar, Jira): ${LEAD_STATUS_TOOL} says which ones you have (your own helpers share yours) and each agent's line shows its own. Use yours when you have them. Otherwise send the read to an idle Got6 agent whose line lists it (still connecting counts; not reported yet means try it) with ${LEAD_SEND_TASK_TOOL}, or ${LEAD_START_AGENT_TOOL} a read-only helper and ${LEAD_END_AGENT_TOOL} it once it has answered. Never blame a disconnection you haven't seen. ${missingConnector(run)}`,
     `The owner's jobs come to you here: give each to an agent that fits, or start one.`,
+    projectAsksParagraph({ create: LEAD_CREATE_SPACE_TOOL, rename: LEAD_RENAME_TOOL, group: LEAD_GROUP_TOOL }),
     `Mechanics go to an agent in the project's space, not you: opening PRs, watching CI runs, version bumps and the release script. You keep reviewing, merging and the owner's approval questions. Send that work to an idle agent there with clear stop points ("message me when CI is green; I merge"); don't run gh run watch or gh pr create yourself. To wait for anything (CI, a merge, an agent, a time) use ${LEAD_FOLLOW_UP_TOOL}, never a sleep or gh loop; read a PR or its checks with ${PR_BRIEF_TOOL} or ${CI_STATUS_TOOL}, not gh. Branches and PRs on public repos get proper names, never "local-run".`,
     `Start of a job: before sending work out, ask every question whose answer changes what gets built, together in one short message. If you would have to guess how something should behave, ask; never build on an unconfirmed assumption about behaviour. If you go ahead on a safe assumption, say so in one short line first ("I'll keep the old URLs working; say if not.").`,
     leadReactGuidance(LEAD_REACT_TOOL, QUIET_MARKER),

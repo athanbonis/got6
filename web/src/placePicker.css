@@ -1,0 +1,274 @@
+/* The model picker: where an agent runs, its model and effort, in one sheet. */
+.mp-head-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.mp-head-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 8px 8px;
+}
+
+.mp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mp-label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.mp-label .muted {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.mp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mp-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.mp-chip.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.mp-chip.off {
+  color: var(--muted);
+  border-style: dashed;
+}
+
+.mp-chip small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.mp-seg {
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+.mp-seg .mp-chip {
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 0;
+  padding: 4px 0;
+  border-radius: 0;
+  font-size: 14px;
+}
+
+.mp-seg .mp-chip + .mp-chip {
+  margin-left: -1px;
+}
+
+.mp-seg .mp-chip:first-child {
+  border-radius: 10px 0 0 10px;
+}
+
+.mp-seg .mp-chip:last-child {
+  border-radius: 0 10px 10px 0;
+}
+
+.mp-models {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mp-model {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mp-model:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.mp-model.on {
+  background: var(--hover);
+}
+
+.mp-radio {
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+}
+
+.mp-model.on .mp-radio {
+  border: 5px solid var(--accent);
+}
+
+.mp-model-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-model-note {
+  flex: none;
+}
+
+.mp-foot {
+  margin: 0;
+}
+
+.mp-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mp-actions .btn {
+  min-width: 50%;
+}
+
+.mp-blocked {
+  padding: 10px 12px;
+  border: 1px solid var(--needs-line);
+  border-radius: 12px;
+  background: var(--needs-soft);
+}
+
+.mp-blocked p {
+  margin: 0 0 8px;
+}
+
+.mp-blocked-actions {
+  display: flex;
+  gap: 8px;
+}
+
+
+
+.mp-runs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 8px;
+}
+
+.mp-runs-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+
+
+
+
+.mp-detail,
+.mp-hint {
+  margin: 0;
+}
+
+.mp-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mp-search .field {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.mp-search > span {
+  flex: none;
+}
+
+.mp-more {
+  align-self: flex-start;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.mp-runs-on {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+/* The agent count's tap area covers the name block; the chip sits above it. */
+.level-sub .mp-head-chip {
+  position: relative;
+  z-index: 1;
+}

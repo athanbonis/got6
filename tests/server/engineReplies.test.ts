@@ -5,6 +5,7 @@ import type { EngineAgent } from "../../src/server/engine/engine.js"
 import { createMemoryEngineEvents } from "../../src/server/engine/engineEvents.js"
 import { storeEngineNotes, storeEngineReplies } from "../../src/server/engine/engineReplies.js"
 import { reportEngineUsage } from "../../src/server/usage/usage.js"
+import { PAGE_SIZE, RECENT_IN_STATE } from "../../src/server/messages/messageWindow.js"
 import { openStore, type Store } from "../../src/server/messages/store.js"
 import { tempDir } from "./tempDir.js"
 
@@ -204,4 +205,26 @@ test("a reply keeps the record check its turn ran; none, or a quiet reply, has n
   await vi.waitFor(() => expect(store.all()).toHaveLength(2))
   expect(store.all()[0]).toMatchObject({ checked: { searched: ["decisions"], found: true, failed: false } })
   expect("checked" in store.all()[1]).toBe(false)
+})
+
+test("a reply stores as updated the files its turn wrote that the chat showed as chips, also beyond the first loaded page", async () => {
+  await store.setManaged("m1")
+  await store.setManaged("m2")
+  const say = (paneId: string, text: string) => store.add({ kind: "reply", workspaceId: "w1", paneId, agentName: "fixer", agentType: "claude", text, transcriptPath: "" })
+  await say("m1", "Plan: /home/sam/work/docs/plan.md\nMock: /home/sam/work/design/settings.html?view=states")
+  await say("m2", "Other chat: /home/sam/work/docs/other.md")
+  // More than a page and the first window after it, so a phone would not have the chip loaded.
+  for (let index = 0; index < RECENT_IN_STATE + PAGE_SIZE; index++) await say("m1", `Step ${index}.`)
+  const events = connect([AGENT, { ...AGENT, paneId: "m2" }])
+  const wrote = ["/home/sam/work/docs/plan.md", "/home/sam/work/design/settings.html", "/home/sam/work/docs/new.md", "/home/sam/work/docs/other.md"]
+  events.push({ kind: "reply", paneId: "m1", replyId: "r1", text: "Step 3 is shorter.", sessionId: "s1", wrote })
+  await vi.waitFor(() => expect(store.all().at(-1)).toMatchObject({ kind: "reply", text: "Step 3 is shorter." }))
+  expect(store.all().at(-1)).toMatchObject({ updated: ["/home/sam/work/docs/plan.md", "/home/sam/work/design/settings.html?view=states"] })
+  // A reply naming the file has its own chip; one that wrote nothing chipped stores none.
+  events.push({ kind: "reply", paneId: "m1", replyId: "r2", text: "See /home/sam/work/docs/plan.md", sessionId: "s1", wrote: ["/home/sam/work/docs/plan.md"] })
+  events.push({ kind: "reply", paneId: "m1", replyId: "r3", text: "Nothing to show.", sessionId: "s1", wrote: ["/home/sam/work/docs/new.md"] })
+  await vi.waitFor(() => expect(store.all().at(-1)).toMatchObject({ text: "Nothing to show." }))
+  expect(store.all().slice(-2).map((message) => "updated" in message)).toEqual([false, false])
+  const reopened = await openStore(dir)
+  expect(reopened.all().at(-3)).toMatchObject({ updated: ["/home/sam/work/docs/plan.md", "/home/sam/work/design/settings.html?view=states"] })
 })

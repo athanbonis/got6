@@ -50,7 +50,7 @@ export function aboutErrorText(error: AboutError, index?: number): string {
     case "bad_label":
       return `${which}: the label can be at most ${MAX_LINK_LABEL} characters.`
     case "bad_url":
-      return `${which}: the address must be http(s) or a local .html page in a space or agent folder.`
+      return `${which}: the address must be http(s) or a local .html page in a project or agent folder.`
     case "bad_body":
       return "Something went wrong. Try again."
     default:
@@ -91,7 +91,7 @@ export function linkEditProblem(links: readonly SpaceLink[], index: number | nul
 }
 
 const SAVE_ERRORS: Record<Exclude<AboutSaveError, AboutError>, string> = {
-  not_found: "This space is closed.",
+  not_found: "This project is closed.",
   busy: "Something else is in progress. Try again in a moment.",
   standup: STANDUP_BUSY_TEXT,
   save_failed: "Could not save. Try again.",

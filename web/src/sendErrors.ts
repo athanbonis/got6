@@ -2,7 +2,7 @@ import { ACCESS_TEXT } from "./access.js"
 import type { SendError } from "./api.js"
 
 export const SEND_ERRORS: Record<Exclude<SendError, "switch_pending" | "handover_pending">, string> = {
-  spend_cap: "This agent is at its daily token cap. Your message was not sent; answer the card on the Lead page, or raise the cap in the space settings.",
+  spend_cap: "This agent is at its daily token cap. Your message was not sent; answer the card on the Lead page, or raise the cap in the project settings.",
   invalid: "The message is empty or too long.",
   setting_up: "The agent's worktree is still being set up. Send again when it's done.",
   got6_command: "Got6 does that command itself. Try again in a moment.",

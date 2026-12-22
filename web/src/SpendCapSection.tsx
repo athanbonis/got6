@@ -54,7 +54,7 @@ export function SpendCapSection({ spaceId, disabled }: { spaceId: string; disabl
         </label>
         <input id={`${id}-agent`} inputMode="decimal" value={agent} placeholder="Off" aria-invalid={!parsedAgent.ok} onChange={(event) => setAgent(event.target.value)} />
         <label className="small" htmlFor={`${id}-space`}>
-          Daily cap for the whole space (thousands of tokens)
+          Daily cap for the whole project (thousands of tokens)
         </label>
         <input id={`${id}-space`} inputMode="decimal" value={space} placeholder="Off" aria-invalid={!parsedSpace.ok} onChange={(event) => setSpace(event.target.value)} />
         <p className="muted small">An agent at a cap starts no new turn; the one running finishes. You choose on the Lead page: raise, allow once or stop.</p>

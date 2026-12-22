@@ -103,8 +103,25 @@ test("the status line puts open PRs first, at most 3, within the topic limit", (
 })
 
 test("PR links: newest auto first, then the owner's, each once", () => {
-  const auto = [{ label: "a", url: PR1 }, { label: "b", url: PR2 }]
+  const auto = [{ label: "a", url: PR1, auto: SOURCE }, { label: "b", url: PR2, auto: SOURCE }]
   expect(prLinksOf([{ label: "o", url: `${PR1}/files` }, { label: "x", url: "https://example.com" }], auto).map((pr) => pr.url)).toEqual([PR2, PR1])
+})
+
+test("PR links: past 10, the oldest merged or closed PRs drop out first; open ones in More are still watched", () => {
+  const pr = (n: number) => `https://github.com/acme/widgets/pull/${n}`
+  const day = (d: number) => `2026-12-${String(d).padStart(2, "0")}T10:00:00.000Z`
+  // Shown, oldest first: 1 and 2 merged long ago, 3 merged recently, 4..8 open.
+  const shown = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ label: `#${n}`, url: pr(n), auto: SOURCE, ...(n <= 3 ? { doneAt: day(n === 3 ? 20 : n) } : {}) }))
+  // More: 9 open (overflowed), 10 folded after merging, which is not watched.
+  const more = [{ label: "#9", url: pr(9), auto: SOURCE }, { label: "#10", url: pr(10), auto: SOURCE, doneAt: day(1) }]
+  // The owner's: 11 and 13 open, 12 seen closed.
+  const owner = [{ label: "o", url: pr(11) }, { label: "c", url: pr(12) }, { label: "p", url: pr(13) }]
+  const state = (key: string) => (key.endsWith("#12") ? ("closed" as const) : undefined)
+  const watched = prLinksOf(owner, shown, more, state)
+  expect(watched).toHaveLength(10)
+  // 12 (closed, time not known) and 1 (merged first) drop out; the recently merged 3 stays.
+  expect(watched.map((one) => Number(one.url.split("/").pop()))).toEqual([8, 7, 6, 5, 4, 3, 2, 9, 11, 13])
+  expect(watched.find((one) => one.key.endsWith("#4"))?.agent).toEqual({ paneId: "p1", name: "Ada" })
 })
 
 test("a refresh writes PR states into the topic and keeps the owner's in history", async () => {
@@ -265,50 +282,95 @@ test("EMU logins with an underscore are read: two approvals show in the words", 
   expect(runtime.known(SPACE)).toEqual([`PR #1 \u00b7 widgets: open, approved by ${OWNER}, sam-lee_acme on abc1234, 1 check red`])
 })
 
-test("the owner's own inline replies make no event; another user's does", async () => {
+const said = (inline: boolean, ...items: [string, number, number?][]) => {
+  const nodes = items.map(([login, id, review]) => ({ databaseId: id, author: { login }, ...(review === undefined ? {} : { pullRequestReview: { databaseId: review } }) }))
+  return inline ? { reviewThreads: { nodes: [{ comments: { totalCount: nodes.length, nodes } }] } } : { comments: { totalCount: nodes.length, nodes } }
+}
+
+function statusWith(posted: Set<string>, told: { agent: string; text: string }[] = []) {
+  return createSpaceStatus({
+    run: async (args) => (args[1] === "user" ? user : (calls.push(args), reply)),
+    spaceHomes: homes,
+    isLeadDesk: () => false,
+    now: () => clock,
+    notify: (text) => notes.push(text),
+    posted: (ref) => posted.has(ref),
+    tellAgent: (agent, text) => told.push({ agent: `${agent.paneId}/${agent.name}`, text }),
+  })
+}
+
+test("the owner replying from the same gh login is told; only what Got6 posted stays quiet", async () => {
   await withAutoPrs(PR1)
   user = { code: 0, stdout: `${OWNER}\n`, stderr: "", missing: false }
-  reply = answer(open(inlineBy(thread("alice"))))
-  const runtime = status()
+  const posted = new Set(["discussion_r11", "issuecomment-21"])
+  reply = answer(open(said(true, ["alice", 10])))
+  const runtime = statusWith(posted)
   await look(runtime)
-  reply = answer(open(inlineBy(thread("alice", OWNER, OWNER, OWNER))))
+  // Got6's own inline reply: quiet.
+  reply = answer(open(said(true, ["alice", 10], [OWNER, 11])))
   await look(runtime)
   expect(notes).toEqual([])
-  reply = answer(open(inlineBy(thread("alice", OWNER, OWNER, OWNER, "bob"))))
+  // The owner, same login, replies in the thread: told.
+  reply = answer(open(said(true, ["alice", 10], [OWNER, 11], [OWNER, 12])))
   await look(runtime)
   expect(notes).toEqual(["GitHub, garden:\nPR #1 \u00b7 widgets: new 1 inline"])
-  expect(calls.every((args) => args[1] === "graphql")).toBe(true)
-})
-
-test("the owner's own review and comments make no event, but a check going red after their push does", async () => {
-  await withAutoPrs(PR1)
-  user = { code: 0, stdout: OWNER, stderr: "", missing: false }
-  const comment = (...logins: string[]) => ({ comments: { totalCount: logins.length, nodes: logins.map((login) => ({ author: { login } })) } })
-  reply = answer(open(comment("bob")))
-  const runtime = status()
-  await look(runtime)
-  reply = answer(open({ ...comment("bob", OWNER), ...reviews(approval(OWNER)), headRefOid: "f".repeat(40) }))
+  notes.length = 0
+  // A top-level comment Got6 posted is quiet; one more from the owner is told.
+  reply = answer(open({ ...said(true, ["alice", 10], [OWNER, 11], [OWNER, 12]), ...said(false, [OWNER, 21]) }))
   await look(runtime)
   expect(notes).toEqual([])
-  reply = answer(open({ ...comment("bob", OWNER), ...reviews(approval(OWNER)), ...failing("build"), headRefOid: "f".repeat(40) }))
+  reply = answer(open({ ...said(true, ["alice", 10], [OWNER, 11], [OWNER, 12]), ...said(false, [OWNER, 21], [OWNER, 22]) }))
+  await look(runtime)
+  expect(notes).toEqual(["GitHub, garden:\nPR #1 \u00b7 widgets: new 1 comment"])
+})
+
+test("inline comments of a review Got6 posted stay quiet", async () => {
+  await withAutoPrs(PR1)
+  reply = answer(open(said(true, ["alice", 10])))
+  const runtime = statusWith(new Set(["pullrequestreview-90"]))
+  await look(runtime)
+  reply = answer(open(said(true, ["alice", 10], [OWNER, 11, 90], [OWNER, 12, 90])))
+  await look(runtime)
+  expect(notes).toEqual([])
+  reply = answer(open(said(true, ["alice", 10], [OWNER, 11, 90], [OWNER, 12, 90], [OWNER, 13, 91])))
+  await look(runtime)
+  expect(notes).toEqual(["GitHub, garden:\nPR #1 \u00b7 widgets: new 1 inline"])
+})
+
+test("the owner's own review makes no event, but a check going red after their push does", async () => {
+  await withAutoPrs(PR1)
+  user = { code: 0, stdout: OWNER, stderr: "", missing: false }
+  reply = answer(open())
+  const runtime = status()
+  await look(runtime)
+  reply = answer(open({ ...reviews(approval(OWNER)), headRefOid: "f".repeat(40) }))
+  await look(runtime)
+  expect(notes).toEqual([])
+  reply = answer(open({ ...reviews(approval(OWNER)), ...failing("build"), headRefOid: "f".repeat(40) }))
   await look(runtime)
   expect(notes).toEqual(["GitHub, garden:\nPR #1 \u00b7 widgets: check build red"])
 })
 
-test("without the owner's login everything is announced; a 0.4.4 snapshot loads and makes no false burst", async () => {
+test("an event on a PR an agent owns goes to that agent too, with a pr_brief hint", async () => {
   await withAutoPrs(PR1)
-  reply = answer(open(inlineBy(thread("alice"))))
-  const runtime = status()
+  const told: { agent: string; text: string }[] = []
+  reply = answer(open(said(true, ["alice", 10])))
+  const runtime = statusWith(new Set(), told)
   await look(runtime)
-  reply = answer(open(inlineBy(thread("alice", OWNER))))
+  expect(told).toEqual([])
+  reply = answer(open(said(true, ["alice", 10], [OWNER, 12])))
   await look(runtime)
-  expect(notes).toHaveLength(1)
-  // A saved look from 0.4.4 has no owner counts; the login is known now.
-  const old = parseSnapshotFile(JSON.stringify({ version: PR_SNAPSHOT_VERSION, prs: { "pr:github.com/acme/widgets#1": { state: "open", draft: false, merge: "CLEAN", review: "", head: HEAD, reviews: [], comments: 5, inline: 3, checks: [] } } }))
+  expect(notes).toEqual(["GitHub, garden:\nPR #1 \u00b7 widgets: new 1 inline"])
+  expect(told).toEqual([{ agent: "p1/Ada", text: "GitHub, garden:\nPR #1 \u00b7 widgets: new 1 inline\nRead them with pr_brief; answer on GitHub if they ask you something." }])
+})
+
+test("an older snapshot loads without its quiet counts: no false burst of comments", async () => {
+  await withAutoPrs(PR1)
+  // A saved look from 0.17 counted the gh login's comments as quiet.
+  const old = parseSnapshotFile(JSON.stringify({ version: 2, prs: { "pr:github.com/acme/widgets#1": { state: "open", draft: false, merge: "CLEAN", review: "", head: HEAD, reviews: [], comments: 6, inline: 4, quietComments: 2, quietInline: 3, checks: [] } } }))
   expect(old.size).toBe(1)
-  user = { code: 0, stdout: OWNER, stderr: "", missing: false }
+  expect(old.get("pr:github.com/acme/widgets#1")).not.toHaveProperty("quietComments")
   const again = createSpaceStatus({ run: async (args) => (args[1] === "user" ? user : reply), spaceHomes: homes, isLeadDesk: () => false, now: () => clock, notify: (text) => notes.push(text), snapshots: { initial: old, save: () => undefined } })
-  notes.length = 0
   reply = answer(open({ comments: { totalCount: 6, nodes: ["a", "b", "c", "d", OWNER, OWNER].map((login) => ({ author: { login } })) }, ...inlineBy(thread(OWNER, OWNER, OWNER, "x")) }))
   await look(again)
   expect(notes).toEqual([])
@@ -335,7 +397,7 @@ test("a snapshot file with no version or another one is dropped: the first poll 
   const entry = { state: "open", draft: false, merge: "CLEAN", review: "", head: HEAD, reviews: [], comments: 0, inline: 0, checks: [] }
   const key = "pr:github.com/acme/widgets#1"
   expect(parseSnapshotFile(JSON.stringify({ [key]: entry })).size).toBe(0)
-  expect(parseSnapshotFile(JSON.stringify({ version: PR_SNAPSHOT_VERSION - 1, prs: { [key]: entry } })).size).toBe(0)
+  expect(parseSnapshotFile(JSON.stringify({ version: 1, prs: { [key]: entry } })).size).toBe(0)
   expect(parseSnapshotFile(JSON.stringify({ version: PR_SNAPSHOT_VERSION, prs: { [key]: entry } })).size).toBe(1)
   await withAutoPrs(PR1)
   await writeFile(path.join(dir, PR_SNAPSHOTS_FILE), JSON.stringify({ [key]: entry }))

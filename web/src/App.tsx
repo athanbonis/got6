@@ -9,7 +9,8 @@ import type { SpaceGroup } from "../../src/shared/spaceGroups.js"
 import { agentRenameOutcome, sameSession, shownAgentName } from "./agentRename.js"
 import { setDelegate, setMine, startFresh, startHandover } from "./agentApi.js"
 import { handoverErrorText, handoverStartedText } from "./handover.js"
-import { delegateErrorText, detailsTagText, freshErrorText, kindLabel, mineErrorText, modelsFor, settingsAgentFor, type SwitchPreset } from "./agentControls.js"
+import { PlaceHeadChip } from "./TeamList.js"
+import { delegateErrorText, detailsTagText, freshErrorText, kindLabel, mineErrorText, modelsFor, settingsAgentFor, switchOffer, type SwitchPreset } from "./agentControls.js"
 import { AgentSettingsPanel } from "./AgentSettingsPanel.js"
 import { healthBadge, healthOfBranch } from "../../src/shared/prCard.js"
 import { branchPrView } from "./branchPr.js"
@@ -73,6 +74,7 @@ import { phoneHistory } from "./phoneHistory.js"
 import { spaceStatuses } from "./spaceStatus.js"
 import { GroupDialogs } from "./GroupDialogs.js"
 import { sidebarOrder } from "./spaceGroups.js"
+import { AskLeadContext, LEAD_ASK_EVENT, leadAskFor, NEW_PROJECT_ASK, renameProjectAsk } from "./askLead.js"
 import { useSpaceGroups } from "./useSpaceGroups.js"
 import { renameOutcome } from "./spaceManage.js"
 import { ProgressRing } from "./ProgressRing.js"
@@ -121,7 +123,7 @@ type Selection = { scope: string; id: string }
 // Without a channel: still loading, a closed space, or no Activity item opened yet.
 function emptyMainText(loaded: boolean, spaceId: string | null): string {
   if (!loaded) return "Loading…"
-  return spaceId === null ? "Pick a space to see its conversation here." : "This space is closed."
+  return spaceId === null ? "Pick a project to see its conversation here." : "This project is closed."
 }
 
 // The composition root: wires server state, routing, read state and dialogs into the layout.
@@ -204,7 +206,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   const dialogs = useDialogs(openSpace, navigateTo)
   const { details, setDetails, helpOpen, setHelpOpen, profileOpen, setProfileOpen, manage, setManage, manageBusy, setManageBusy, contextMenu, setContextMenu, renameAsk, profileButton } = dialogs
   const { whatItDid, openDetails, openWhatItDid, closeWhatItDid } = dialogs
-  const { closeDetails, closeHelp, showHelp, closeManage, closeContextMenu, newAgent, endAgent, closeOpenSpace, closeSpaceFor, newAgentIn, renameSpaceFor, renameAsked, closeProfile } = dialogs
+  const { closeDetails, closeHelp, showHelp, closeManage, closeContextMenu, newAgent, endAgent, closeOpenSpace, closeSpaceFor, newAgentIn, renameAsked, closeProfile } = dialogs
   const openSetup = useCallback(() => setManage((open) => open ?? { kind: "setup", auto: true }), [setManage])
   useFirstRun(openSetup)
   const setupNote = useSetupNote(manage === null)
@@ -540,6 +542,24 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     const result = await onSend(lead.paneId, withoutLeadMention(text, lead.name), null, [], [])
     return result.ok ? { ok: true, note: null } : { ok: false, note: sendErrorText(result.error, lead.name) }
   }
+  // Projects and groups go through the lead: the menu's line is sent in the lead's chat and Lead opens.
+  // A send that fails leaves the line in the lead's box, so nothing is lost and the owner can send it.
+  const sendAsk = (text: string): void => {
+    window.dispatchEvent(new Event(LEAD_ASK_EVENT))
+    navigateTo({ view: "lead" })
+    void onSendLead(text).then((result) => {
+      if (!result.ok) keepForLead(text)
+    })
+  }
+  const leadGroupActions: typeof spaceGroups = {
+    ...spaceGroups,
+    open: (dialog) => {
+      const ask = leadAskFor(dialog)
+      if (ask === null) spaceGroups.open(dialog)
+      else sendAsk(ask)
+    },
+  }
+  const renameViaLead = (space: Space): void => sendAsk(renameProjectAsk(space.label))
   // Lead: the page is the lead's chat; another agent's space opens to read, never a box to type to it.
   const openFromLead = (paneId: string): void => {
     const to = leadTabOpen(paneId, lead?.paneId ?? null, agents)
@@ -807,13 +827,13 @@ export function App({ kept }: { kept?: KeptText } = {}) {
       route={leadOpen ? route : current}
       spaces={spaceGroups.spaces}
       groups={spaceGroups.groups}
-      groupActions={spaceGroups}
+      groupActions={leadGroupActions}
       unread={unread}
       {...agentsProps}
       statuses={statuses}
       navigate={navigateTo}
-      onNewSpace={() => setManage({ kind: "space" })}
-      onRenameSpace={renameSpaceFor}
+      onNewSpace={() => sendAsk(NEW_PROJECT_ASK)}
+      onRenameSpace={renameViaLead}
       onCloseSpace={closeSpaceFor}
       onNewAgentIn={newAgentIn}
     />
@@ -825,6 +845,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
 
   return (
     <AppProviders openContextMenu={setContextMenu} markUnread={(spaceId, beforeMessageId) => void markUnread(spaceId, beforeMessageId)} myAvatar={myAvatar} presence={state?.presence ?? null}>
+      <AskLeadContext.Provider value={sendAsk}>
       <MentionsContext.Provider value={mentions}>
       <RefSpacesContext.Provider value={refSpaces}>
       <LeadNameContext.Provider value={lead?.name ?? null}>
@@ -853,6 +874,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onOpenSettings={() => openSettings("profile")}
               view={leadDeskView}
               lead={lead}
+              leadChip={lead === undefined ? null : <PlaceHeadChip agent={lead} kind={kindLabel(kinds, lead.agentType)} onModel={switchOffer(lead, engineUp, modelChoices, effortChoices).offered ? () => agentSwitches.onSwitchModel(lead) : null} />}
               deskId={desk?.id ?? null}
               sections={sections}
               counts={homeCounts(sections, cards, leadDeskView, lead)}
@@ -873,7 +895,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               showRings={ringsWanted}
               onRingsShown={ringsShown}
               sidebar={sidebar}
-              railTools={{ spaces: spaceGroups.spaces, groups: spaceGroups.groups, groupActions: spaceGroups, unread, engineUp, onNewSpace: () => setManage({ kind: "space" }), onRenameSpace: renameSpaceFor, onCloseSpace: closeSpaceFor, onNewAgentIn: newAgentIn }}
+              railTools={{ spaces: spaceGroups.spaces, groups: spaceGroups.groups, groupActions: leadGroupActions, unread, engineUp, onNewSpace: () => sendAsk(NEW_PROJECT_ASK), onRenameSpace: renameViaLead, onCloseSpace: closeSpaceFor, onNewAgentIn: newAgentIn }}
               liveSlot={liveSlot}
               loaded={state !== null}
               engineUp={engineUp}
@@ -889,7 +911,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onChanged={() => void refresh()}
             />
           ) : route.view === "settings" ? (
-            <SettingsPage target={settingsTarget} profile={{ name: myName, avatar: myAvatar, onSaveName, onChangeAvatar: () => setManage({ kind: "myAvatar" }), notifications: notifications.on, notificationsNote: notifications.note, onToggleNotifications: notifications.toggle, onOpenExtensions: () => setManage({ kind: "extensions" }) }} onOpenSpaces={() => navigateTo({ view: "spaces" })} onUpdateChecked={() => void refresh()} onBack={() => navigateTo({ view: "lead" })} kindFacts={state?.kindFacts ?? NO_KIND_FACTS} usage={state?.accounts ?? NO_ACCOUNTS} version={state?.update?.version ?? null} />
+            <SettingsPage target={settingsTarget} profile={{ name: myName, avatar: myAvatar, onSaveName, onChangeAvatar: () => setManage({ kind: "myAvatar" }), notifications: notifications.on, notificationsNote: notifications.note, onToggleNotifications: notifications.toggle, onOpenExtensions: () => setManage({ kind: "extensions" }) }} onOpenSpaces={() => navigateTo({ view: "spaces" })} onUpdateChecked={() => void refresh()} onBack={() => navigateTo({ view: "lead" })} kindFacts={state?.kindFacts ?? NO_KIND_FACTS} usage={state?.accounts ?? NO_ACCOUNTS} version={state?.update?.version ?? null} onLeadPicker={lead === undefined ? null : () => agentSwitches.onSwitchModel(lead)} />
           ) : route.view === "usage" ? (
             <UsagePage accounts={state?.accounts ?? NO_ACCOUNTS} spaces={spaces} agents={agents} onBack={() => navigateTo({ view: "lead" })} />
           ) : openSpace ? (
@@ -964,7 +986,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
             <main className="channel">
               {loaded && (
                 <header className="channel-head">
-                  <BackButton label="Back to spaces" onClick={() => navigateTo({ view: "spaces" })} />
+                  <BackButton label="Back to projects" onClick={() => navigateTo({ view: "spaces" })} />
                 </header>
               )}
               <p className="muted pad">{emptyMainText(state !== null, currentSpaceId)}</p>
@@ -980,6 +1002,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
         {helpOpen && <ShortcutHelp onClose={closeHelp} />}
         <ManageDialogs
           manage={manage}
+          onFixPlace={(place) => (place.state === "signed-out" ? setManage({ kind: "setup" }) : (setManage(null), openSettings("agents")))}
           spaces={spaces}
           agents={agents}
           messages={messages}
@@ -1043,6 +1066,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
       </LeadNameContext.Provider>
       </RefSpacesContext.Provider>
       </MentionsContext.Provider>
+      </AskLeadContext.Provider>
     </AppProviders>
   )
 }

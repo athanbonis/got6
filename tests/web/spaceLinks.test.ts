@@ -42,8 +42,8 @@ test("a topic or link edit is checked as the whole saved about", () => {
   const links = [{ label: "a", url: "https://a.example/" }]
   expect(topicProblem("x".repeat(201))).toBe("The topic can be at most 200 characters.")
   expect(topicProblem("fine")).toBeNull()
-  expect(linkEditProblem(links, 0, { label: "a", url: "ftp://x" })).toBe("Link 1: the address must be http(s) or a local .html page in a space or agent folder.")
-  expect(linkEditProblem(links, null, { label: "", url: "" })).toBe("Link 2: the address must be http(s) or a local .html page in a space or agent folder.")
+  expect(linkEditProblem(links, 0, { label: "a", url: "ftp://x" })).toBe("Link 1: the address must be http(s) or a local .html page in a project or agent folder.")
+  expect(linkEditProblem(links, null, { label: "", url: "" })).toBe("Link 2: the address must be http(s) or a local .html page in a project or agent folder.")
   expect(linkEditProblem(links, null, { label: "x".repeat(41), url: "https://b.example" })).toBe("Link 2: the label can be at most 40 characters.")
   expect(linkEditProblem(links, null, { label: "b", url: "https://b.example" })).toBeNull()
   const full = Array.from({ length: 12 }, () => links[0])
@@ -51,8 +51,8 @@ test("a topic or link edit is checked as the whole saved about", () => {
 })
 
 test("save failures read as plain text", () => {
-  expect(aboutSaveText({ ok: false, error: "bad_url", index: 1 })).toBe("Link 2: the address must be http(s) or a local .html page in a space or agent folder.")
-  expect(aboutSaveText({ ok: false, error: "not_found" })).toBe("This space is closed.")
+  expect(aboutSaveText({ ok: false, error: "bad_url", index: 1 })).toBe("Link 2: the address must be http(s) or a local .html page in a project or agent folder.")
+  expect(aboutSaveText({ ok: false, error: "not_found" })).toBe("This project is closed.")
   expect(aboutSaveText({ ok: false, error: "standup" })).toBe("A stand-up is in progress. Try again in a moment.")
   expect(aboutSaveText({ ok: true })).toBeNull()
 })

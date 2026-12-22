@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.18.0
+
+### New
+
+- One chip per agent, in the project header and the agents list, opens a model picker: where it runs (Claude login, Codex, OpenRouter, your own API key, Local, Kimi), then model, then effort. A model or effort change applies at once in the same session and can be undone. Moving to another place asks first, then starts a fresh session with a handover note; the old session is kept, and moving back resumes it. Mid-turn, the switch waits for the turn to end. OpenRouter shows its live list with search and prices, and greys out models your key can't use. A place that isn't ready says why, with Sign in or Set up. The same picker sets a new agent's "Runs on", a project's "New agents start on", and the lead's model and effort from Settings › What runs the lead › Model and effort….
+- Bedrock is hidden from the pickers, the lead's choices and Add in the providers list until it is tried on a real install. A Bedrock entry already saved stays in the list and keeps working for agents already on it.
+- The Claude model picker and the lead's model choices now come from Anthropic's published model list, checked once a day, so new models such as Opus 5.6 and Sonnet 5.6 show up without an update. "opus", "sonnet" and the other short names point at the newest of each. If the list can't be read, the built-in list is used. Agents saved with an exact model keep that model. Cost estimates now include Opus 5.6 and Sonnet 5.6.
+- Spaces are now called projects everywhere you read them. New project, New group, Rename project, Move to group and Rename group now send a short line to the lead's chat and open Lead; the lead asks what it needs and does it. Change emoji and Delete group keep their own dialogs.
+- Delete project (was Close space) removes the project from Got6. Its folder and chat history stay on disk.
+- Got6 now watches the PRs an agent is tasked with or shows a chip for, not only the ones it opened, and sends their news to that agent as well as the lead. They sit in a watch list, up to 10 per space; merged or closed ones drop out first.
+- A handover of an agent that is only waiting (on CI, a run it started, or an answer) no longer asks it to write its notebook. Got6 writes it from the plan, git, the PR's state and checks, the comments it already answered, and the last message it got, which costs fewer tokens. An agent in the middle of work still writes its own, and so does any agent whose state Got6 can't read.
+- When an agent's turn changes a Markdown or HTML file that a chip showed earlier in the chat, its reply shows that chip again, marked Updated, even if the reply doesn't name the file. This works over the whole chat, also when the earlier chip is on an older page not loaded. Files with no earlier chip get none. Known gap: only the agents' own file tools count (Claude's Write and Edit, Codex's file changes), so a file changed by a shell command, such as sed or a script, is not marked.
+
+### Fixed
+
+- Your own replies on a PR are no longer dropped when you and the agents use the same GitHub login. Got6 now skips only bots and the comments its agents posted.
+- Desktop: the "Where we stand?" chip keeps a small gap from the Send button.
+
 ## v0.17.1
 
 ### New

@@ -8,6 +8,8 @@ import { isHomeNetworkHost } from "../../../shared/homeNetwork.js"
 
 export type ProviderType = "openrouter" | "bedrock" | "anthropic-compatible" | "local"
 export const PROVIDER_TYPES: readonly ProviderType[] = ["openrouter", "bedrock", "anthropic-compatible", "local"]
+// Not offered in the pickers until tried on a real install (owner, 2026-12-20). A saved entry still runs.
+export const providerHidden = (type: ProviderType): boolean => type === "bedrock"
 export const PROVIDER_TYPE_LABELS: Readonly<Record<ProviderType, string>> = { openrouter: "OpenRouter", bedrock: "Amazon Bedrock", "anthropic-compatible": "Anthropic-compatible address", local: "Local (Ollama, LM Studio, llama.cpp)" }
 
 // An entry's id: generated for a new one; the three first ones keep theirs. Only the format is checked, so a pin to an id that
@@ -194,4 +196,12 @@ export function providerStartEnv(entry: Pick<ProviderEntry, "label" | "type" | "
   }
   if (key === null) return refuse(named ? keyMissing : `${label} needs a key. Paste one in Settings, or name the environment variable that holds it.`)
   return { ok: true, env: { ...base, ANTHROPIC_AUTH_TOKEN: key, ...modelEnv(config.model) }, secret: key }
+}
+
+// How each type reads in the model picker's "where it runs": its name, the chip's first word and who pays.
+export const PROVIDER_PLACE: Readonly<Record<ProviderType, { label: string; chip: string; bill: string }>> = {
+  openrouter: { label: "OpenRouter", chip: "OpenRouter", bill: "billed to your OpenRouter key, per token" },
+  "anthropic-compatible": { label: "Own API key", chip: "Own API", bill: "billed to your API key, per token" },
+  local: { label: "Local", chip: "Local", bill: "on this computer, no bill" },
+  bedrock: { label: "Bedrock", chip: "Bedrock", bill: "billed to your cloud account" },
 }

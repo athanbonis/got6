@@ -243,7 +243,7 @@ export function AgentCard({ id, paneId, fields, control, face, onChangeAvatar, o
         )}
         {fields.space !== null && (
           <>
-            <dt>Space</dt>
+            <dt>Project</dt>
             <dd className="truncate">{fields.space}</dd>
           </>
         )}

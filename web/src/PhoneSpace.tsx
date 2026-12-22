@@ -66,12 +66,16 @@ interface SpaceHeadProps {
   // Topic, repos and links, on top of the menu.
   about: (onMore: () => void) => ReactNode
   onRename: () => void
+  // Asks the lead; null where no lead chat can take it.
+  onMoveToGroup: (() => void) | null
   onClose: () => void
   moreButton: RefObject<HTMLButtonElement | null>
+  // Where the project's one agent runs, after the agent count.
+  headChip?: ReactNode
 }
 
 // The one row on top of a space: back, its name, and "..." for everything else.
-export function PhoneSpaceHead({ space, phone, liveCount, disabled, renaming, about, onRename, onClose, moreButton }: SpaceHeadProps) {
+export function PhoneSpaceHead({ space, phone, liveCount, disabled, renaming, about, onRename, onMoveToGroup, onClose, moreButton, headChip = null }: SpaceHeadProps) {
   const [open, setOpen] = useState<"more" | "agents" | null>(null)
   const agentsButton = useRef<HTMLButtonElement>(null)
   const shut = (): void => setOpen(null)
@@ -82,7 +86,7 @@ export function PhoneSpaceHead({ space, phone, liveCount, disabled, renaming, ab
   const cloning = cloningLine(space)
   return (
     <header className="level-head">
-      <BackButton label="Back to spaces" onClick={phone.onBack} />
+      <BackButton label="Back to projects" onClick={phone.onBack} />
       {renaming ?? (
         <div className="level-text">
           <h1>
@@ -100,6 +104,7 @@ export function PhoneSpaceHead({ space, phone, liveCount, disabled, renaming, ab
                 <path d="M2 3.5 5 6.5 8 3.5" />
               </svg>
             </button>
+            {headChip}
             {cloning !== null && <span role="status">{cloning}</span>}
           </span>
         </div>
@@ -115,8 +120,9 @@ export function PhoneSpaceHead({ space, phone, liveCount, disabled, renaming, ab
           ))}
           <hr className="sheet-rule" />
           <SheetRow icon="newAgent" label="Agents" hint={String(liveCount)} onClick={() => setOpen("agents")} />
-          <SheetRow icon="rename" label="Rename space" disabled={disabled} onClick={then(onRename)} />
-          <SheetRow icon="close" label="Close space" danger disabled={disabled} onClick={then(onClose)} />
+          <SheetRow icon="rename" label="Rename project" disabled={disabled} onClick={then(onRename)} />
+          {onMoveToGroup !== null && <SheetRow icon="folder" label="Move to group" disabled={disabled} onClick={then(onMoveToGroup)} />}
+          <SheetRow icon="trash" label="Delete project" danger disabled={disabled} onClick={then(onClose)} />
         </BottomSheet>
       )}
       {open === "agents" && (

@@ -1,5 +1,5 @@
 // A static price table, US dollars per million tokens, from https://platform.claude.com/docs/en/about-claude/pricing
-// (checked 8 Dec 2026). Dollars made from it are always an ESTIMATE: list prices, no discounts, and the cache write rate is
+// (checked 21 Dec 2026). Dollars made from it are always an ESTIMATE: list prices, no discounts, and the cache write rate is
 // a guess (see CacheWrite). Agent-neutral: a model that is not in the table has no price, and shows no dollars.
 
 export interface Price {
@@ -18,12 +18,14 @@ const PRICES: ReadonlyArray<readonly [family: string, version: string, Price]> =
   ["fable", "5.2", { input: 8, write5m: 10, write1h: 16, cacheRead: 0.2, output: 40 }],
   ["fable", "5.1", { input: 10, write5m: 12.5, write1h: 20, cacheRead: 0.25, output: 50 }],
   ["fable", "5", { input: 10, write5m: 12.5, write1h: 20, cacheRead: 1, output: 50 }],
+  ["opus", "5.6", { input: 4, write5m: 5, write1h: 8, cacheRead: 0.2, output: 20 }],
   ["opus", "5.5", { input: 4, write5m: 5, write1h: 8, cacheRead: 0.2, output: 20 }],
   ["opus", "5", { input: 5, write5m: 6.25, write1h: 10, cacheRead: 0.5, output: 25 }],
   ["opus", "4.8", { input: 5, write5m: 6.25, write1h: 10, cacheRead: 0.5, output: 25 }],
   ["opus", "4.7", { input: 5, write5m: 6.25, write1h: 10, cacheRead: 0.5, output: 25 }],
   ["opus", "4.6", { input: 5, write5m: 6.25, write1h: 10, cacheRead: 0.5, output: 25 }],
   ["opus", "4.5", { input: 5, write5m: 6.25, write1h: 10, cacheRead: 0.5, output: 25 }],
+  ["sonnet", "5.6", { input: 2, write5m: 2.5, write1h: 4, cacheRead: 0.1, output: 10 }],
   ["sonnet", "5.5", { input: 2, write5m: 2.5, write1h: 4, cacheRead: 0.1, output: 10 }],
   ["sonnet", "5", { input: 2, write5m: 2.5, write1h: 4, cacheRead: 0.2, output: 10 }],
   ["sonnet", "4.6", { input: 3, write5m: 3.75, write1h: 6, cacheRead: 0.3, output: 15 }],

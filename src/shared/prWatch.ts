@@ -13,10 +13,13 @@ export interface PrCheck {
 }
 
 // A comment or review text, newest information only: who wrote it, its first line, when (ms).
+// ref: its address part ("issuecomment-1", "discussion_r2"), when gh gave one. replyTo: the inline comment it answers in a thread.
 export interface PrNote {
   who: string
   text: string
   at: number
+  ref?: string
+  replyTo?: string
 }
 
 export interface PrReview {
@@ -69,6 +72,12 @@ export function checkPrRef(pr: unknown, repo: unknown): PrRef | null {
   const name = typeof repo === "string" ? repo.trim() : ""
   if (bare === null || !REPO.test(name) || Number(bare[1]) < 1) return null
   return { repo: name, number: Number(bare[1]) }
+}
+
+// The pull request addresses in a text, in order, each once.
+export function prUrlsIn(text: string): string[] {
+  const found = text.match(/https:\/\/github\.com\/[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}\/pull\/\d{1,9}/g) ?? []
+  return [...new Set(found)]
 }
 
 // Which events to wait for: one word or a list; none given is checks done (green or red).

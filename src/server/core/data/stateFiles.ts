@@ -25,6 +25,7 @@ export const STATE_FILES: readonly StateFile[] = [
   field("schedule.json", ["jobs", "missed", "followUps"]),
   field("processes.json", ["processes"]),
   field("pr-snapshots.json", ["prs"]),
+  field("pr-watch.json", ["spaces"]),
   field("limits.json", ["accounts"]),
   field("lead-desk.json", ["workspaceId", "personId", "paneId", "paused", "enabled", "decisions", "started", "held", "sets"]),
   field("phone-access.json", ["on", "mode", "address", "adapter", "hostName", "port", "devices", "log"]),

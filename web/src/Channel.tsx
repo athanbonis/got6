@@ -1,5 +1,6 @@
 import type { Decision } from "../../src/shared/leadDesk.js"
-import type { SwitchPreset } from "./agentControls.js"
+import { kindLabel, switchOffer, type SwitchPreset } from "./agentControls.js"
+import { PlaceHeadChip } from "./TeamList.js"
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { leadChatLines } from "./leadChat.js"
 import { LeadChatContext } from "./leadMention.js"
@@ -551,6 +552,7 @@ export function Channel(props: ChannelProps) {
   const byPane = new Map(members.map((agent) => [agent.paneId, agent]))
   const latest = latestPerPane(messages, foldedIds(props.notes, byPane.values()), heldPanes(byPane.values()))
   const liveCount = members.filter((agent) => !agent.gone).length
+  const headChip = oneAgentChip(members, props.kinds, props.agentSwitches, engineUp)
   const named = namesAgents(members.map((agent) => agent.paneId), messages)
   const today = localDay(new Date().toISOString())
   // Messages are append-only, so the count and last id say whether the list changed between polls; only "taken in" is
@@ -715,6 +717,7 @@ export function Channel(props: ChannelProps) {
         tabIdBase={tabIdBase}
         phone={phone}
         page={props.page}
+        headChip={headChip}
       />}
       <div className="space-tab-panel" role="tabpanel" id={panelDomId(tabIdBase, "about")} aria-labelledby={tabDomId(tabIdBase, "about")} hidden={tab !== "about"}>
         {tab === "about" && <SpaceAboutPanel key={space.id} space={space} disabled={!engineUp} onSaved={props.onAboutSaved} />}
@@ -840,4 +843,13 @@ export function Channel(props: ChannelProps) {
       </div>
     </Root>
   )
+}
+
+// A project with one live agent shows where it runs in its header; the chip opens the model picker.
+function oneAgentChip(members: readonly Agent[], kinds: Readonly<Record<string, string>>, switches: AgentSwitches, engineUp: boolean): ReactNode {
+  const live = members.filter((agent) => !agent.gone)
+  if (live.length !== 1) return null
+  const agent = live[0]
+  const offered = switchOffer(agent, engineUp, switches.models, switches.efforts).offered
+  return <PlaceHeadChip agent={agent} kind={kindLabel(kinds, agent.agentType)} onModel={offered ? () => switches.onSwitchModel(agent) : null} />
 }

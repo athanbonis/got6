@@ -132,7 +132,7 @@ export function ProjectsRail({ lines, tools, onOpenSpace, onAdd }: { lines: read
   const addMenu = useContextMenu(() => ({
     label: "Add",
     items: [
-      { label: "New space", icon: "space", disabled: !tools.engineUp, hint: tools.engineUp ? null : `${ENGINE_DOWN_TEXT}.`, onSelect: tools.onNewSpace },
+      { label: "New project", icon: "space", disabled: !tools.engineUp, hint: tools.engineUp ? null : `${ENGINE_DOWN_TEXT}.`, onSelect: tools.onNewSpace },
       { label: "New group", icon: "folderPlus", onSelect: () => tools.groupActions.open({ kind: "create" }) },
     ],
   }))
@@ -144,7 +144,7 @@ export function ProjectsRail({ lines, tools, onOpenSpace, onAdd }: { lines: read
         {!folded && (
           <>
             <span>Projects</span>
-            <button type="button" className="icon-btn lead-rail-plus" aria-haspopup="menu" aria-label="New space or group" title="New space or group" onClick={addMenu.onOpenClick}>
+            <button type="button" className="icon-btn lead-rail-plus" aria-haspopup="menu" aria-label="New project or group" title="New project or group" onClick={addMenu.onOpenClick}>
               +
             </button>
           </>

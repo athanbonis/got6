@@ -26,7 +26,7 @@ interface GroupDef {
 }
 
 export const LEAD_NOTES_NAME = "Let the lead write its own notes without asking"
-export const LEAD_NOTES_NOTE = "Covers .md and .txt files in the notes and docs folders of plain spaces; everything else still asks."
+export const LEAD_NOTES_NOTE = "Covers .md and .txt files in the notes and docs folders of plain projects; everything else still asks."
 
 export const REPO_TRUST_ALL_NAME = "Trust all repos by default"
 export const REPO_TRUST_ALL_NOTE = "Warning: a trusted repo's hooks and MCP servers run code on your machine. Off: a new clone is trusted only when it is from your own GitHub account or a trusted org below; others start untrusted."
@@ -46,7 +46,7 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
       { id: "commandQueueSlots", name: "Heavy commands at once", note: "How many run at the same time; 0 picks it from this computer's cores.", kind: "number", unit: { divisor: 1, suffix: "" } },
       { id: "repoTrustDefault", name: REPO_TRUST_ALL_NAME, note: REPO_TRUST_ALL_NOTE, kind: "switch" },
       { id: "multiAccounts", name: "Multiple accounts", note: "Several logins per agent kind, each in its own folder under Got6's data folder. Off: one account per kind, as before. Using several accounts may be against a provider's terms.", kind: "switch", beta: true },
-      { id: "leadPermissionMode", name: "Lead permission mode", note: "Ask: the lead asks before each action. Auto: it acts alone and you review after; faster, with less control. A stricter space still wins.", kind: "segment" },
+      { id: "leadPermissionMode", name: "Lead permission mode", note: "Ask: the lead asks before each action. Auto: it acts alone and you review after; faster, with less control. A stricter project still wins.", kind: "segment" },
       { id: "leadMaxAgents", name: "Agents the lead may start", note: "At most this many at once.", kind: "number", unit: { divisor: 1, suffix: "" } },
       { id: "leadChoresOff", name: "Lead keeps chores off its shell", note: "A Claude lead started from now on may run tests, builds, gh changes, loops and long sleeps only in the background or through a helper, so it stays free to answer you.", kind: "switch" },
       { id: "leadBusySeconds", name: "Ask a busy lead to answer after", note: "Seconds your message waits on a working lead before Got6 asks it to hand off and answer.", kind: "number", unit: { divisor: 1, suffix: " s" } },
@@ -56,7 +56,7 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
       { id: "leadMessagesAutoAgents", name: "Lead messaging to Auto agents", note: "The lead can type into agents that run in Auto mode.", kind: "switch" },
       { id: "leadMode", name: "Character mode", note: "How your lead sounds; facts and rules stay the same.", kind: "select" },
       { link: "agentModel", name: "Agent model and effort", note: "Set from an agent's model switch in the sidebar." },
-      { link: "permissionMode", name: "Permission mode", note: "Set in each space's settings." },
+      { link: "permissionMode", name: "Permission mode", note: "Set in each project's settings." },
     ],
   },
   {
@@ -89,7 +89,7 @@ export const SETTING_GROUPS: readonly GroupDef[] = [
     rows: [
       { id: "spendingOn", name: "Spending warning", note: "The lead tells you at 80% and 100% of a daily token budget; nothing is stopped.", kind: "switch" },
       { id: "spendingAgentTokens", name: "Budget per agent", note: "Tokens an agent may use in a day before the warning.", kind: "number", unit: { divisor: 1000, suffix: "k" } },
-      { id: "spendingSpaceTokens", name: "Budget per space", note: "Tokens all agents in a space may use in a day before the warning.", kind: "number", unit: { divisor: 1000, suffix: "k" } },
+      { id: "spendingSpaceTokens", name: "Budget per project", note: "Tokens all agents in a project may use in a day before the warning.", kind: "number", unit: { divisor: 1000, suffix: "k" } },
     ],
   },
   {

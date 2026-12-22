@@ -874,7 +874,10 @@ export interface LeadDeskRouteDeps {
   // The desk's folder once it exists.
   homeFolder: (space: EngineSpace, agents: readonly SnapshotAgent[]) => Promise<string | null>
   rememberHome: (space: EngineSpace, cwd: string) => Promise<unknown>
-  rememberStart: (agent: { paneId: string; name: string }) => Promise<void>
+  // run: what the lead starts on, so its login model and effort are kept for its later runs.
+  rememberStart: (agent: { paneId: string; name: string }, run?: { provider: ProviderId | null; model: string | null; effort?: string | null }) => Promise<void>
+  // The start arguments for the lead's chosen model and effort; absent or [] for none.
+  leadArgs?: (run: { kind: string; provider: ProviderId | null; model: string | null; effort?: string | null }) => string[]
   rememberAvatar: (agent: { paneId: string; name: string }, avatar: AvatarChoice | null) => Promise<void>
   startContext: StartContext
   refreshSnapshot: () => Promise<void>
@@ -1012,7 +1015,8 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     const [memory, styleNotes, mode] = [await deps.memoryOf(personId), await runtime.styleNotesForStart(), runtime.modeForStart()]
     const profileText = runtime.profileForStart()
     runtime.setIntro(tab.paneId, (onProvider) => leadIntroText(name.name, memory, mode, styleNotes, { held: deps.leadHeld(kind), onProvider, connectors: deps.leadConnectors?.() !== false, profile: profileText }))
-    const started = await engine.startAgent(name.name, kind, tab.paneId)
+    const leadArgs = deps.leadArgs?.(resolved.run) ?? []
+    const started = await (leadArgs.length === 0 ? engine.startAgent(name.name, kind, tab.paneId) : engine.startAgent(name.name, kind, tab.paneId, leadArgs))
     if (!started.ok) {
       runtime.setIntro(tab.paneId, null)
       await desk.setDesk({ paneId: null })
@@ -1020,7 +1024,7 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
       return failed(502, "start_failed", started.providerNote)
     }
     deps.startContext.started({ paneId: tab.paneId, workspaceId: space.id })
-    await deps.rememberStart(agent)
+    await deps.rememberStart(agent, resolved.run)
     await deps.rememberAvatar(agent, LEAD_AVATAR)
     await deps.refreshSnapshot()
     return { ok: true, workspaceId: space.id, paneId: tab.paneId }

@@ -10,8 +10,10 @@ export interface LeadEngineChoice {
   kind: string
   // null: the kind's normal login.
   provider: ProviderId | null
-  // A provider's own model id; only with a provider.
+  // A provider's own model id, or with no provider the kind's own model (an id its login offers); null: its default.
   model: string | null
+  // The kind's effort id; null or left out: its default.
+  effort?: string | null
 }
 
 // How a start will run: the choice, or what automatic found.
@@ -34,6 +36,9 @@ export interface LeadFacts {
   providerReady: (id: ProviderId) => boolean
   // The kind's lead runs held: no commands, no edits, project files only through Got6's read tool. Absent: none does.
   held?: (kind: string) => boolean
+  // The kind's own model and effort ids for a value, or null when it offers no such one. Absent: none is taken.
+  loginModel?: (kind: string, model: string) => string | null
+  effortOf?: (kind: string, effort: string) => string | null
 }
 
 export type LeadResolved = { ok: true; run: LeadRun } | { ok: false; error: "no_lead_kind" | "bad_choice" }
@@ -57,24 +62,27 @@ export async function resolveLeadEngine(choice: LeadEngineChoice | null, facts: 
 export type LeadEngineBody = { ok: true; choice: LeadEngineChoice | null } | { ok: false }
 
 // A request body: {auto: true} for automatic, else {kind, provider?, model?}. Only known values; null provider or model clears.
-export function checkLeadEngineBody(body: unknown, facts: Pick<LeadFacts, "kinds" | "providerKind">): LeadEngineBody {
+export function checkLeadEngineBody(body: unknown, facts: Pick<LeadFacts, "kinds" | "providerKind" | "loginModel" | "effortOf">): LeadEngineBody {
   if (!isRecord(body)) return { ok: false }
   if (body.auto === true) return Object.keys(body).length === 1 ? { ok: true, choice: null } : { ok: false }
   const kind = body.kind
   if (typeof kind !== "string" || !facts.kinds.includes(kind)) return { ok: false }
   const provider = body.provider ?? null
   if (provider !== null && (!isProviderId(provider) || !facts.providerKind(kind))) return { ok: false }
+  const rawEffort = body.effort ?? null
+  const effort = rawEffort === null || rawEffort === "" ? null : typeof rawEffort === "string" ? (facts.effortOf?.(kind, rawEffort) ?? undefined) : undefined
+  if (effort === undefined) return { ok: false }
+  const withEffort = effort === null ? {} : { effort }
   const rawModel = body.model ?? null
-  if (rawModel === null || rawModel === "") return { ok: true, choice: { kind, provider, model: null } }
-  // A model is a provider's own id; the normal login picks its model elsewhere, so a model without a provider is refused.
-  if (provider === null) return { ok: false }
-  const model = checkModelId(rawModel)
-  return model === null ? { ok: false } : { ok: true, choice: { kind, provider, model } }
+  if (rawModel === null || rawModel === "") return { ok: true, choice: { kind, provider, model: null, ...withEffort } }
+  // With a provider, the provider's own id; with the normal login, one of the kind's own models.
+  const model = provider === null ? (typeof rawModel === "string" ? (facts.loginModel?.(kind, rawModel) ?? null) : null) : checkModelId(rawModel)
+  return model === null ? { ok: false } : { ok: true, choice: { kind, provider, model, ...withEffort } }
 }
 
 // A saved file's content: a choice, or "unusable" for a file that cannot be read as a choice. A missing file is automatic and is
 // handled by the caller (null raw).
-export function parseLeadEngine(raw: string, facts: Pick<LeadFacts, "kinds" | "providerKind">): LeadEngineChoice | null | "unusable" {
+export function parseLeadEngine(raw: string, facts: Pick<LeadFacts, "kinds" | "providerKind" | "loginModel" | "effortOf">): LeadEngineChoice | null | "unusable" {
   try {
     const checked = checkLeadEngineBody(JSON.parse(raw), facts)
     return checked.ok ? checked.choice : "unusable"

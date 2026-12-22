@@ -187,3 +187,26 @@ test("ready: on and with what it needs, never the key", async () => {
   env = {}
   expect(store.ready("openrouter")).toBe(false)
 })
+
+test("a place switch moves a started agent's pin, with the provider's model; null goes back to the login", async () => {
+  const store = open()
+  await setUp(store)
+  store.startFor(run())
+  expect(store.startedProvider(agent)).toBeNull()
+  expect(await store.switchAgent(agent, "openrouter", "openai/gpt-5")).toBe(true)
+  expect(store.startedProvider(agent)).toBe("openrouter")
+  expect(store.agentModel(agent)).toBe("openai/gpt-5")
+  expect(store.startFor(run({ fresh: false }))).toMatchObject({ ok: true, label: "OpenRouter" })
+  expect(await store.switchAgent(agent, null)).toBe(true)
+  expect(store.startedProvider(agent)).toBeNull()
+  expect(store.agentModel(agent)).toBeNull()
+  expect(store.startFor(run({ fresh: false }))).toBeNull()
+})
+
+test("a place switch to a provider that is off, or with a model that is not an id, is refused", async () => {
+  const store = open()
+  expect(await store.switchAgent(agent, "openrouter")).toBe(false)
+  await setUp(store)
+  expect(await store.switchAgent(agent, "openrouter", "bad model; rm")).toBe(false)
+  expect(store.startedProvider(agent)).toBeNull()
+})

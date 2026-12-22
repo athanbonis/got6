@@ -19,7 +19,7 @@ export interface LeadEngineStore {
   settled(): Promise<void>
 }
 
-export function openLeadEngineStore(dir: string, facts: () => Pick<LeadFacts, "kinds" | "providerKind">): LeadEngineStore {
+export function openLeadEngineStore(dir: string, facts: () => Pick<LeadFacts, "kinds" | "providerKind" | "loginModel" | "effortOf">): LeadEngineStore {
   const file = path.join(dir, FILE)
   let value: LeadEngineChoice | null | "unusable" | undefined
   let queue: Promise<unknown> = Promise.resolve()

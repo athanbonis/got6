@@ -183,3 +183,14 @@ test("automatic: a login check that fails counts as not known, so the kind still
   const facts = machine({ loginWorks: async () => Promise.reject(new Error("no answer")) })
   expect(await resolveLeadEngine(null, facts)).toMatchObject({ ok: true, run: { kind: "claude", provider: null } })
 })
+
+test("the body takes a login model and an effort the kind offers; a model the login does not offer is refused", () => {
+  const facts = machine({ loginModel: (kind, model) => (kind === "claude" && model === "claude-opus-5-6" ? model : null), effortOf: (_kind, effort) => (effort === "high" ? "high" : null) })
+  expect(checkLeadEngineBody({ kind: "claude", model: "claude-opus-5-6", effort: "high" }, facts)).toEqual({ ok: true, choice: { kind: "claude", provider: null, model: "claude-opus-5-6", effort: "high" } })
+  expect(checkLeadEngineBody({ kind: "claude", provider: "openrouter", model: "openai/gpt-5", effort: "high" }, facts)).toEqual({ ok: true, choice: { kind: "claude", provider: "openrouter", model: "openai/gpt-5", effort: "high" } })
+  expect(checkLeadEngineBody({ kind: "claude", effort: "" }, facts)).toEqual({ ok: true, choice: { kind: "claude", provider: null, model: null } })
+  expect(checkLeadEngineBody({ kind: "claude", model: "opus" }, facts).ok).toBe(false)
+  expect(checkLeadEngineBody({ kind: "codex", model: "claude-opus-5-6" }, facts).ok).toBe(false)
+  expect(checkLeadEngineBody({ kind: "claude", effort: "max!" }, facts).ok).toBe(false)
+  expect(checkLeadEngineBody({ kind: "claude", effort: 3 }, facts).ok).toBe(false)
+})

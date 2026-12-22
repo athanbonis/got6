@@ -24,7 +24,7 @@ const ERROR_TEXT: Record<StandupError, string> = {
   too_soon: "A stand-up was just asked here. Wait a minute before asking again.",
   busy: "Something else is in progress right now. Try again in a moment.",
   in_progress: STANDUP_BUSY_TEXT,
-  not_found: "This space is closed.",
+  not_found: "This project is closed.",
   invalid: "That question can't be sent.",
   command: "A stand-up question can't start with /, ! or #.",
   engine: "The engine did not answer. Try again.",

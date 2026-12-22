@@ -95,10 +95,17 @@ export function autoCancelledNoteText(name: string, reason: "timeout" | "empty")
   return `${what}, so the handover is cancelled; it carries on in its session.`
 }
 
-export function autoAskedNoteText(name: string, percent: number): string {
+// Why the context rule hands it over, the first sentence of its note.
+export function autoReasonText(name: string, percent: number): string {
   // 0: it compacted twice within ten minutes, so no third compaction; code hands it over.
-  if (percent <= 0) return `${name} compacted twice in ten minutes, so it hands over to a fresh session instead of compacting again. Asked it to update its notebook first.`
-  return `${name} is ${Math.round(percent)}% full, so it hands over to a fresh session. Asked it to update its notebook first.`
+  if (percent <= 0) return `${name} compacted twice in ten minutes, so it hands over to a fresh session instead of compacting again.`
+  return `${name} is ${Math.round(percent)}% full, so it hands over to a fresh session.`
+}
+
+export const AUTO_ASKED_TAIL = "Asked it to update its notebook first."
+
+export function autoAskedNoteText(name: string, percent: number): string {
+  return `${autoReasonText(name, percent)} ${AUTO_ASKED_TAIL}`
 }
 
 export function cancelledNoteText(name: string): string {

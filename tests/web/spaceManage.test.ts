@@ -42,21 +42,21 @@ test("the confirmation matches the exact name after trimming, case included", ()
 test("the close dialog names the live agents and who is working", () => {
   const members = [agent("fixer", { status: "working" }), agent("docs"), agent("old", { gone: true }), agent("lint", { status: "working" })]
   expect(closeSpaceText("garden", members)).toEqual({
-    title: "Close garden?",
-    body: "This closes the space and ends its 3 agents: fixer, docs and lint. Anything unsaved in those sessions is lost. The chat history stays on disk but is no longer shown.",
+    title: "Delete garden?",
+    body: "This removes the project from Got6 and ends its 3 agents: fixer, docs and lint. Anything unsaved in those sessions is lost. Its folder and chat history stay on disk but are no longer shown.",
     working: "fixer and lint are working right now.",
   })
 })
 
 test("the close dialog reads right for one agent, one working, and none", () => {
   expect(closeSpaceText("garden", [agent("fixer", { status: "working" })])).toEqual({
-    title: "Close garden?",
-    body: "This closes the space and ends its 1 agent: fixer. Anything unsaved in that session is lost. The chat history stays on disk but is no longer shown.",
+    title: "Delete garden?",
+    body: "This removes the project from Got6 and ends its 1 agent: fixer. Anything unsaved in that session is lost. Its folder and chat history stay on disk but are no longer shown.",
     working: "fixer is working right now.",
   })
   expect(closeSpaceText("garden", [agent("old", { gone: true })])).toEqual({
-    title: "Close garden?",
-    body: "This closes the space. It has no agents. The chat history stays on disk but is no longer shown.",
+    title: "Delete garden?",
+    body: "This removes the project from Got6. It has no agents. Its folder and chat history stay on disk but are no longer shown.",
     working: null,
   })
 })

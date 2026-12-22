@@ -1,4 +1,5 @@
 import type { ChangeResult, CloseTabResult, CreateTabResult, CreateWorkspaceResult, Engine, EngineSnapshot, PromptResult, StartAgentResult } from "../../src/server/engine/engine.js"
+import type { FreshTo, Shift } from "../../src/server/engine/engineSessions.js"
 import { createMemoryEngineEvents, type EngineEvents } from "../../src/server/engine/engineEvents.js"
 
 export type FakeEngine = Engine & {
@@ -27,7 +28,11 @@ export type FakeEngine = Engine & {
   promptGate: Promise<void> | null
   stops: string[]
   fresh: [string, string | null][]
+  // Where each fresh start went, in the same order as fresh; undefined when the caller passed none.
+  freshTo: (FreshTo | undefined)[]
   freshResult: ChangeResult
+  // Earlier sessions per pane, for shiftsOf.
+  shifts: Map<string, Shift[]>
   // When set, stopRun waits for it after recording the pane.
   stopGate: Promise<void> | null
 }
@@ -67,7 +72,9 @@ export function fakeEngine(snap: EngineSnapshot | null = sampleSnapshot()): Fake
     promptGate: null,
     stops: [],
     fresh: [],
+    freshTo: [],
     freshResult: { ok: true },
+    shifts: new Map(),
     stopGate: null,
     async snapshot() {
       return structuredClone(fake.snap)
@@ -83,10 +90,12 @@ export function fakeEngine(snap: EngineSnapshot | null = sampleSnapshot()): Fake
       fake.stops.push(paneId)
       if (fake.stopGate) await fake.stopGate
     },
-    async startFresh(paneId, cwd) {
+    async startFresh(paneId, cwd, to) {
       fake.fresh.push([paneId, cwd])
+      fake.freshTo.push(to)
       return fake.freshResult
     },
+    shiftsOf: (paneId) => fake.shifts.get(paneId) ?? [],
     async createTab(workspaceId, cwd, label) {
       fake.creates.push([workspaceId, cwd, label])
       if (fake.createGate) await fake.createGate

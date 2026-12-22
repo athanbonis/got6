@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { fetchTrustedOrgs, removeTrustedOrg } from "./trustedOrgsApi.js"
 
-export const TRUSTED_ORGS_NOTE = "New clones from these GitHub orgs start trusted. Removing one changes only later clones; spaces keep their own switch."
+export const TRUSTED_ORGS_NOTE = "New clones from these GitHub orgs start trusted. Removing one changes only later clones; projects keep their own switch."
 
 // Settings: the trusted GitHub orgs, each with Remove. Orgs are added from a space's "Trust everything from <org>".
 export function TrustedOrgsSettings({ onCount }: { onCount?: (orgs: number) => void }) {

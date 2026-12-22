@@ -15,7 +15,7 @@ export const STATUS_PHRASES: Readonly<Record<string, readonly string[]>> = {
   "start_agent:started": ["Started {name}", "{name} is up and working", "Brought in {name}"],
   "end_agent:ended": ["Ended {name}", "{name} is finished and closed", "Closed {name}"],
   "acknowledge:acknowledged": ["Marked {name}'s reply as seen", "✅ on {name}'s reply", "Acknowledged {name}"],
-  "create_space:created": ["Made a space: {name}", "New space {name}", "Set up {name}"],
+  "create_space:created": ["Made a project: {name}", "New project {name}", "Set up {name}"],
   "answer_delivery:sent": ["Your answer went to {name}", "{name} has your answer", "Passed your answer to {name}"],
   "closing_delivery:sent": ["Told {name} the card is closed", "{name} knows the card is closed", "Let {name} know the card is closed"],
 }

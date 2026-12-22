@@ -3,8 +3,8 @@ import { isRecord } from "../../src/shared/guards.js"
 // Shared clones as the Repos panel words them. Display only; the server decides everything.
 
 export function sharedWithText(others: number): string {
-  if (others <= 0) return "only this space"
-  return others === 1 ? "shared with 1 other space" : `shared with ${others} other spaces`
+  if (others <= 0) return "only this project"
+  return others === 1 ? "shared with 1 other project" : `shared with ${others} other projects`
 }
 
 // "fetched 5 min ago"; "not fetched yet" when never.
@@ -26,7 +26,7 @@ export function signInNote(repos: ReadonlyArray<{ needsSignIn?: true }>): string
 // The setup command and files belong to the repo, so every space using it gets a change.
 export function setupSharedNote(others: number): string | null {
   if (others <= 0) return null
-  return others === 1 ? "Applies to this space and 1 other." : `Applies to this space and ${others} others.`
+  return others === 1 ? "Applies to this project and 1 other." : `Applies to this project and ${others} others.`
 }
 
 export interface DuplicateItem {

@@ -27,7 +27,7 @@ test("scope reads safely and maps to its words", () => {
   expect(scopeOf("admin")).toBe("lead")
   expect(scopeOf(undefined)).toBe("lead")
   expect(SCOPE_LABEL).toEqual({ full: "Full access", lead: "Lead only" })
-  expect(scopeText("full")).toBe("Full access: every space, agent and the Lead, including Allow and Deny. Stays signed in 7 days idle, 30 days at most.")
+  expect(scopeText("full")).toBe("Full access: every project, agent and the Lead, including Allow and Deny. Stays signed in 7 days idle, 30 days at most.")
   expect(scopeText("lead")).toBe('Lead only: the Lead\'s chat, its Decision cards and "Where we stand". Stays signed in 4 hours idle, 7 days at most.')
   expect(signedInText("full")).toContain("30 days")
   expect(signedInText("lead")).toContain("7 days")

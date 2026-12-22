@@ -1,0 +1,90 @@
+import { apiFetch } from "./apiFetch.js"
+import { isRecord } from "../../src/shared/guards.js"
+import type { PlacePick, SwitchDone } from "../../src/shared/place.js"
+
+// The model picker's calls: where agents can run, where one runs now, OpenRouter's live list, and the switch.
+
+export type PlaceState = "ready" | "signed-out" | "off" | "not-set-up"
+
+export interface PlaceView {
+  key: string
+  kind: string
+  provider: string | null
+  label: string
+  chip: string
+  detail: string
+  state: PlaceState
+  models: "kind" | "live" | "fixed"
+  fixedModels?: string[]
+  untried?: true
+}
+
+export interface AgentPlace {
+  current: PlacePick
+  queued: PlacePick | null
+  lead: boolean
+  busy: boolean
+}
+
+export interface LiveModel {
+  id: string
+  name: string
+  inM: number | null
+  outM: number | null
+  usable: boolean
+}
+
+export type SwitchError = "network" | "agent_busy" | "not_ready" | "changed" | "already" | "bad_model" | "bad_effort" | "failed"
+export type PlaceSwitchResult = { ok: true; done: SwitchDone } | { ok: false; error: SwitchError; note: string | null }
+
+async function getJson(url: string): Promise<unknown> {
+  try {
+    const response = await apiFetch(url)
+    return response.ok ? await response.json() : null
+  } catch {
+    return null
+  }
+}
+
+export async function loadPlaces(): Promise<PlaceView[] | null> {
+  const body = await getJson("/api/places")
+  return isRecord(body) && Array.isArray(body.places) ? (body.places as PlaceView[]) : null
+}
+
+export async function loadAgentPlace(paneId: string): Promise<AgentPlace | null> {
+  const body = await getJson(`/api/agents/${encodeURIComponent(paneId)}/place`)
+  return isRecord(body) && isRecord(body.current) ? (body as unknown as AgentPlace) : null
+}
+
+export async function loadLiveModels(provider: string): Promise<{ models: LiveModel[]; checkedAt: number } | null> {
+  const body = await getJson(`/api/providers/${encodeURIComponent(provider)}/models`)
+  return isRecord(body) && Array.isArray(body.models) && typeof body.checkedAt === "number" ? { models: body.models as LiveModel[], checkedAt: body.checkedAt } : null
+}
+
+const KNOWN: readonly SwitchError[] = ["agent_busy", "not_ready", "changed", "already", "bad_model", "bad_effort"]
+
+export function switchResultFrom(status: number, body: unknown): PlaceSwitchResult {
+  if (status >= 200 && status < 300 && isRecord(body) && typeof body.done === "string") return { ok: true, done: body.done as SwitchDone }
+  const error = isRecord(body) && KNOWN.includes(body.error as SwitchError) ? (body.error as SwitchError) : "failed"
+  return { ok: false, error, note: isRecord(body) && typeof body.note === "string" ? body.note : null }
+}
+
+// expectName is the name the owner saw; the server refuses if the pane now holds another agent.
+export async function switchPlace(paneId: string, expectName: string, pick: PlacePick, afterTurn: boolean): Promise<PlaceSwitchResult> {
+  try {
+    const response = await apiFetch(`/api/agents/${encodeURIComponent(paneId)}/place`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ expectName, ...pick, ...(afterTurn ? { when: "after-turn" } : {}) }),
+    })
+    let body: unknown = null
+    try {
+      body = await response.json()
+    } catch {
+      // Not JSON: the status decides.
+    }
+    return switchResultFrom(response.status, body)
+  } catch {
+    return { ok: false, error: "network", note: null }
+  }
+}

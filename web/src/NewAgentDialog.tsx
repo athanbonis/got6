@@ -11,6 +11,9 @@ import { pickableProviders, type ProvidersList } from "./providersView.js"
 import { startsInLabel } from "./commands.js"
 import { newAgentNameError } from "./derive.js"
 import { Dialog } from "./Dialog.js"
+import { loadPlaces, type PlaceView } from "./placeApi.js"
+import { PlacePickerSheet } from "./PlacePickerSheet.js"
+import { newAgentPick, placeLabelOf } from "./placePick.js"
 import { START_ERROR_TEXT as ERRORS } from "./startErrors.js"
 import { readOwnWorktree, saveOwnWorktree, startsInText, worktreeHint, worktreeMode } from "./worktree.js"
 
@@ -59,6 +62,12 @@ export function NewAgentDialog({ space, initialName, members, messages, modelsFo
   const providers = pickableProviders(providerList, kind)
   const chosenProvider = providers.find((entry) => entry.id === provider)?.id ?? null
   const [error, setError] = useState<string | null>(null)
+  // The places "Runs on" offers; loaded once, null until then or when unreadable.
+  const [places, setPlaces] = useState<PlaceView[] | null>(null)
+  const [picking, setPicking] = useState(false)
+  useEffect(() => {
+    void loadPlaces().then(setPlaces)
+  }, [])
   // Fixed when the dialog opens, so a later poll never changes what it says.
   const [home] = useState(() => startsInLabel(space))
   const mode = worktreeMode(space, kind)
@@ -70,6 +79,29 @@ export function NewAgentDialog({ space, initialName, members, messages, modelsFo
 
   const close = (): void => {
     if (!starting) onClose()
+  }
+
+  const here = { kind, provider: chosenProvider, model: chosenModel, effort: chosenEffort }
+  if (picking && places !== null) {
+    return (
+      <PlacePickerSheet
+        mode="new"
+        title={<><b>{name.trim() || "New agent"}</b> <span className="muted">runs on</span></>}
+        places={places}
+        start={here}
+        modelsFor={modelsFor}
+        effortsFor={effortsFor}
+        onApply={(pick) => {
+          const next = newAgentPick(pick, modelsFor(pick.kind), effortsFor(pick.kind))
+          setKind(next.kind)
+          setProvider(next.provider ?? "")
+          setModel(next.model ?? DEFAULT_CHOICE)
+          setEffort(next.effort ?? DEFAULT_CHOICE)
+          setPicking(false)
+        }}
+        onClose={() => setPicking(false)}
+      />
+    )
   }
 
   const submit = async (event: FormEvent): Promise<void> => {
@@ -114,6 +146,14 @@ export function NewAgentDialog({ space, initialName, members, messages, modelsFo
           Another name
         </button>
         <p className="muted small">{startsInText(home, mode)}</p>
+        {places !== null && (
+          <div className="mp-runs-on">
+            <span className="muted small">Runs on</span>
+            <button type="button" className="mp-head-chip" aria-haspopup="dialog" disabled={starting} onClick={() => setPicking(true)}>
+              <span>{placeLabelOf(places, here, modelsFor(kind), effortsFor(kind))}</span>
+            </button>
+          </div>
+        )}
         {mode === "always" && <p className="muted small folder">{worktreeHint(name)}</p>}
         {mode === "optional" && (
           <>
@@ -167,7 +207,7 @@ export function NewAgentDialog({ space, initialName, members, messages, modelsFo
           <>
             <label htmlFor={`${id}-account`}>Account</label>
             <select id={`${id}-account`} className="field" value={chosenAccount ?? ""} disabled={starting} onChange={(event) => setAccount(event.target.value)}>
-              <option value="">Space default</option>
+              <option value="">Project default</option>
               {accounts.map((entry) => (
                 <option key={entry.id} value={entry.id}>
                   {entry.label}
@@ -180,7 +220,7 @@ export function NewAgentDialog({ space, initialName, members, messages, modelsFo
           <>
             <label htmlFor={`${id}-provider`}>API provider (beta)</label>
             <select id={`${id}-provider`} className="field" value={chosenProvider ?? ""} disabled={starting} onChange={(event) => setProvider(event.target.value)}>
-              <option value="">Space default</option>
+              <option value="">Project default</option>
               {providers.map((entry) => (
                 <option key={entry.id} value={entry.id}>
                   {entry.shown}

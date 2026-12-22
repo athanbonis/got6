@@ -57,6 +57,7 @@ import { pageLinePaths } from "./pageChips.js"
 import { artifactPathsFor, blocksFor, htmlLinksFor, linkButtonsFor, localImagesFor, mdPathsFor } from "./textCache.js"
 import { HtmlPreviewChip } from "./HtmlPreviewChip.js"
 import { MdPreviewChip } from "./MdPreviewChip.js"
+import { updatedChipsOf, type UpdatedChips } from "./updatedPreviews.js"
 
 const REACTION_LABEL: Record<ReactionEmoji, string> = {
   "👍": "Go ahead",
@@ -177,14 +178,15 @@ function LinkButtons({ id, text, preview }: { id: string; text: string; preview:
 }
 
 // A chip under the bubble for each local page it links; the path in the text stays a path link.
-function PreviewChips({ id, text }: { id: string; text: string }) {
+// updated: files the reply's turn changed that an earlier message showed, shown again and marked.
+function PreviewChips({ id, text, updated }: { id: string; text: string; updated: UpdatedChips }) {
   // A page alone on its line already shows as its chip in the text.
   const inText = pageLinePaths(blocksFor(id, text, false))
   const links = htmlLinksFor(id, text).filter((link) => !inText.has(link.path))
   const notes = mdPathsFor(id, text)
   const onHost = useOnHost()
   const artifacts = onHost ? [] : artifactPathsFor(id, text)
-  if (links.length === 0 && notes.length === 0 && artifacts.length === 0) return null
+  if (links.length === 0 && notes.length === 0 && artifacts.length === 0 && updated.notes.length === 0 && updated.pages.length === 0) return null
   return (
     <div className="preview-chips">
       {links.map((link) => (
@@ -195,6 +197,12 @@ function PreviewChips({ id, text }: { id: string; text: string }) {
       ))}
       {artifacts.map((path) => (
         <ArtifactChip key={path} path={path} />
+      ))}
+      {updated.pages.map((link) => (
+        <HtmlPreviewChip key={`updated:${link.path}`} link={link} updated />
+      ))}
+      {updated.notes.map((path) => (
+        <MdPreviewChip key={`updated:${path}`} path={path} updated />
       ))}
     </div>
   )
@@ -638,7 +646,7 @@ function MessageRow(props: MessageItemProps) {
             </div>
           )}
           {mine && <LeadReactionChips reactions={props.leadReactions} leadName={leadNameNow ?? "Lead"} />}
-          <PreviewChips id={message.id} text={textOf(message)} />
+          <PreviewChips id={message.id} text={textOf(message)} updated={updatedChipsOf(message)} />
           <LocalImages {...localImagesFor(message.id, textOf(message), mine)} />
         </div>
       </li>

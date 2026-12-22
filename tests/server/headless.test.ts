@@ -350,3 +350,10 @@ test("a final text with no tool call after it, such as (quiet), is never an upda
   expect(crashed.out.filter((one) => one.kind === "update")).toEqual([{ kind: "update", text: "Looking." }, { kind: "update", text: null }])
   expect(run([{ kind: "sent" }, { kind: "toolStart" }]).out.some((one) => one.kind === "update")).toBe(false)
 })
+
+test("the files a turn wrote ride on its reply, once each, and the next turn starts with none", () => {
+  const first = run([{ kind: "sent" }, { kind: "wrote", paths: ["/w/plan.md", "/w/a.ts"] }, { kind: "wrote", paths: ["/w/plan.md"] }, END])
+  expect(first.out.find((one) => one.kind === "reply")).toEqual({ kind: "reply", replyId: "r1", sessionId: "s1", text: "Done.", wrote: ["/w/plan.md"] })
+  const second = run([{ kind: "sent" }, { ...END, replyId: "r2" }], first.state)
+  expect(second.out.find((one) => one.kind === "reply")).toEqual({ kind: "reply", replyId: "r2", sessionId: "s1", text: "Done." })
+})

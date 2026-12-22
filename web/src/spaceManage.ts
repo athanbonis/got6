@@ -15,11 +15,11 @@ export type RenameOutcome = { kind: "unchanged" } | { kind: "send"; name: string
 
 const RENAME_ERRORS: Record<RenameError, string> = {
   bad_name: "Use 1 to 40 letters, digits, spaces, dots, dashes or underscores, starting with a letter or digit.",
-  name_taken: "A space with that name already exists.",
-  not_found: "This space is closed.",
+  name_taken: "A project with that name already exists.",
+  not_found: "This project is closed.",
   busy: "Something else is in progress. Try again in a moment.",
   standup: STANDUP_BUSY_TEXT,
-  rename_failed: "Got6 could not rename the space.",
+  rename_failed: "Got6 could not rename the project.",
   network: "Could not reach Got6. Try again.",
   ...ACCESS_TEXT,
   unknown: "Something went wrong. Check the board before trying again.",
@@ -36,11 +36,11 @@ export function confirmMatches(typed: string, label: string): boolean {
 
 export function closeSpaceText(label: string, members: readonly Agent[]): CloseSpaceText {
   const live = members.filter((agent) => !agent.gone)
-  const title = `Close ${label}?`
-  const kept = "The chat history stays on disk but is no longer shown."
-  if (live.length === 0) return { title, body: `This closes the space. It has no agents. ${kept}`, working: null }
+  const title = `Delete ${label}?`
+  const kept = "Its folder and chat history stay on disk but are no longer shown."
+  if (live.length === 0) return { title, body: `This removes the project from Got6. It has no agents. ${kept}`, working: null }
   const one = live.length === 1
-  const body = `This closes the space and ends its ${live.length} ${one ? "agent" : "agents"}: ${listNames(live.map((agent) => agent.name))}. Anything unsaved in ${one ? "that session" : "those sessions"} is lost. ${kept}`
+  const body = `This removes the project from Got6 and ends its ${live.length} ${one ? "agent" : "agents"}: ${listNames(live.map((agent) => agent.name))}. Anything unsaved in ${one ? "that session" : "those sessions"} is lost. ${kept}`
   const working = live.filter((agent) => agent.status === "working").map((agent) => agent.name)
   return { title, body, working: working.length === 0 ? null : `${listNames(working)} ${working.length === 1 ? "is" : "are"} working right now.` }
 }

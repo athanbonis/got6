@@ -17,7 +17,7 @@ test("five recent rows first, then the rest of the recent ones, then the older o
   expect(batches.slice(1).map(moreLabel)).toEqual(["Show 2 more", "Show 1 older"])
 })
 
-test("rows with a space go last among the recent ones; folders the owner added go on top", () => {
+test("rows with a project go last among the recent ones; folders the owner added go on top", () => {
   const found = many(6, (n) => (n === 0 ? { state: "has_space" } : {}))
   const added = project({ name: "mine", repo: null, folder: "/w/mine" })
   const batches = rowBatches([added, found[5]], found, NOW)
@@ -33,9 +33,9 @@ test("with nothing recent the first older ones show, and an empty list has no ba
 })
 
 test("the main button says what it makes", () => {
-  expect([0, 1, 5].map((count) => makeLabel(count))).toEqual(["Finish", "Make 1 space", "Make 5 spaces"])
+  expect([0, 1, 5].map((count) => makeLabel(count))).toEqual(["Finish", "Make 1 project", "Make 5 projects"])
   expect(makeLabel(0, true)).toBe("Looking…")
-  expect(makeLabel(2, true)).toBe("Make 2 spaces")
+  expect(makeLabel(2, true)).toBe("Make 2 projects")
 })
 
 test("the line by the button names who resumes in the owner's own folders", () => {
@@ -55,18 +55,18 @@ test("an opened row says where it was found, its last sessions and what it makes
   expect(rowFacts(both, true, NOW)).toMatchObject({ lastSession: "Codex, today · Claude Code, yesterday", resume: "Resume the Claude Code one" })
 })
 
-test("a folder with no GitHub repo says it makes an empty space; a taken row offers nothing", () => {
+test("a folder with no GitHub repo says it makes an empty project; a taken row offers nothing", () => {
   const plain = project({ repo: null, source: "git", lastUsed: NOW - 6 * DAY })
-  expect(rowFacts(plain, false, NOW)).toMatchObject({ source: "Git folder", found: ["last commit 6 days ago"], makes: "An empty space. No GitHub repo to clone; your folder stays as it is." })
-  expect(rowFacts(project({ state: "cloned" }), false, NOW).makes).toBe("A space on the clone Got6 already has.")
+  expect(rowFacts(plain, false, NOW)).toMatchObject({ source: "Git folder", found: ["last commit 6 days ago"], makes: "An empty project. No GitHub repo to clone; your folder stays as it is." })
+  expect(rowFacts(project({ state: "cloned" }), false, NOW).makes).toBe("A project on the clone Got6 already has.")
   expect(rowFacts(project({ state: "has_space", session: { kind: "claude", id: "s" } }), false, NOW)).toMatchObject({ resume: null, makes: null })
 })
 
 test("the approval names the folder", () => {
-  expect(approvalText(project({}))).toBe("Making this space approves using /w/shop where it is. Agents get their own worktrees, never your checkout.")
+  expect(approvalText(project({}))).toBe("Making this project approves using /w/shop where it is. Agents get their own worktrees, never your checkout.")
 })
 
-test("a typed space name is checked like the server will", () => {
+test("a typed project name is checked like the server will", () => {
   expect(nameProblem("acme web")).toBeNull()
   expect(nameProblem("  ")).not.toBeNull()
   expect(nameProblem("-x")).not.toBeNull()
@@ -88,7 +88,7 @@ test("the lead's job lists each herdr workspace with the name to use, and nothin
   ])
 })
 
-test("a typed name is what the space is made with", () => {
+test("a typed name is what the project is made with", () => {
   const rows = importRows([project({}), project({ repo: null, folder: "/w/n", name: "notes" })], { names: new Map([["acme/shop", " web "]]) })
   expect(rows.map((r) => r.name)).toEqual(["web", "notes"])
   expect(rows.every((r) => r.outside === null)).toBe(true)

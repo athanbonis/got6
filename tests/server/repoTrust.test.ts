@@ -220,7 +220,7 @@ test("a delete_space card action: checked, parsed, labelled, and giving a one-ti
   const action = { kind: "delete_space", workspaceId: "w1", space: "api" } as const
   expect(parseCardAction(action)).toEqual(action)
   expect(parseCardAction({ kind: "delete_space", space: "api" })).toBeNull()
-  expect(cardActionLabel(action)).toBe("Let the lead delete space api")
+  expect(cardActionLabel(action)).toBe("Let the lead delete project api")
   expect(needsConfirm(action)).toBe(true)
   const deletes = createCloneApprovals(() => 0)
   const setters = { homes: { leadMessages: () => true, setLeadMessages: async () => undefined }, settings: { mine: () => false, setMine: async () => undefined } }

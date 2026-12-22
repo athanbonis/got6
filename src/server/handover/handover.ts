@@ -1,10 +1,13 @@
 import type { PastedRange } from "../../shared/pastedText.js"
 import type { AgentHandover, HandoverIssue, Message, Note, NoteHandover } from "../../shared/types.js"
 import type { ChangeResult, EngineSnapshot } from "../engine/engine.js"
+import type { FreshTo } from "../engine/engineSessions.js"
+import { gapFirstMessage } from "../engine/placeSwitch.js"
 import type { RunFresh } from "../engine/freshGuard.js"
 import {
   askedNoteText,
-  autoAskedNoteText,
+  AUTO_ASKED_TAIL,
+  autoReasonText,
   autoCancelledNoteText,
   cancelledNoteText,
   choiceNoteText,
@@ -21,6 +24,7 @@ import {
 } from "./handoverText.js"
 import { cutOffHandover } from "./cutOff.js"
 import type { Notebooks } from "./notebooks.js"
+import { buildFailedNoteText, builtNoteText, type WaitReason } from "./waitNote.js"
 import type { AttachedImage, SendOutcome } from "../engine/sendPath.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
@@ -28,6 +32,8 @@ type NoteSource = { workspaceId: string; paneId: string; name: string }
 
 // About 5 minutes for the notebook turn.
 export const HANDOVER_WAIT_MS = 5 * 60_000
+// How long Got6 may take to build a waiting agent's note (git and gh reads) before the agent is asked for its own.
+export const BUILD_WAIT_MS = 60_000
 
 export type HeldMessage = { text: string; replyTo?: string; context?: string; images: readonly AttachedImage[]; pastes?: readonly PastedRange[] }
 // system: text the app wrote (the ask, the takeover line), not the owner's.
@@ -43,7 +49,7 @@ export interface HandoverDeps {
   switching: Set<string>
   // The kind has an adapter and the engine can start fresh.
   canStartFresh: (agent: SnapshotAgent) => boolean
-  startFresh: (paneId: string, cwd: string | null) => Promise<ChangeResult>
+  startFresh: (paneId: string, cwd: string | null, to?: FreshTo) => Promise<ChangeResult>
   freshFolderOf: (agent: SnapshotAgent) => Promise<string | null>
   // The next prompt carries the space's context again, as for any start.
   freshStarted: (agent: SnapshotAgent) => void
@@ -78,9 +84,34 @@ export interface HandoverDeps {
   clearMove?: (agent: SnapshotAgent) => void
   // The end of the agent's chat, for the new session's first message; "" when none.
   recentChat?: (agent: SnapshotAgent) => string
+  // What the agent waits for, from Got6's state; null when it is not clearly waiting (it then writes its own notebook).
+  // Never asked for the lead. Absent: every handover asks.
+  waitReason?: (agent: SnapshotAgent) => WaitReason | null
+  // The note built by code for a waiting agent; null when it could not be built (the agent is then asked).
+  buildWaitNote?: (agent: SnapshotAgent, reason: WaitReason) => Promise<string | null>
+  // A switch of place: saves where the agent's next session runs (kind, provider, model, effort) and gives back what puts it
+  // where it was; null when it cannot be saved (the switch then fails, nothing changed). Absent: no place switch.
+  placeTo?: (agent: SnapshotAgent, plan: PlaceSwitch) => Promise<(() => Promise<void>) | null>
 }
 
-type Phase = AgentHandover["phase"] | "cancelling" | "sending"
+// A switch to another place to run: another kind, provider or login. resumeId: the agent's earlier session there, resumed
+// with a gap note instead of starting fresh. note: the line shown once it started; failNote: the line when it did not.
+export interface PlaceSwitch {
+  kind: string
+  provider: string | null
+  model: string | null
+  effort: string | null
+  // Where the ended session ran, kept on its shift.
+  fromProvider: string | null
+  resumeId: string | null
+  // For the gap note: where the agent was meanwhile, and since when (epoch ms).
+  away?: { label: string; since: number }
+  note: string
+  failNote: string
+}
+
+// building: Got6 builds the note itself (the agent is waiting); nothing was sent to the agent.
+type Phase = AgentHandover["phase"] | "building" | "cancelling" | "sending"
 
 interface Handover {
   paneId: string
@@ -104,6 +135,9 @@ interface Handover {
   // A move to another account (the agent stopped at its usage limit and cannot answer): no ask; the new session starts on id.
   // note: the one quiet line shown when it has started.
   move?: { id: string | null; note: string }
+  // The note Got6 builds for a waiting agent: undefined while it is being built, null when it could not be.
+  built?: { reason: WaitReason; note: string | null | undefined }
+  place?: PlaceSwitch
 }
 
 export interface AccountMove {
@@ -112,11 +146,15 @@ export interface AccountMove {
 }
 
 export interface Handovers {
-  // Claims the agent and asks once for its notebook. autoNote: started by the context rule, which says so in this note.
-  begin(fresh: EngineSnapshot, paneId: string, expectName: string | null, autoNote: string | null): Promise<HandoverResult>
+  // Claims the agent and asks once for its notebook; an agent that is only waiting gets a note built by code instead.
+  // autoReason: started by the context rule, whose note starts with this sentence.
+  begin(fresh: EngineSnapshot, paneId: string, expectName: string | null, autoReason: string | null): Promise<HandoverResult>
   // The agent is at its usage limit: a fresh session on another account, with no ask (it would be refused). Needs it idle and
   // not under a handover. Under the guard, on a fresh snapshot; the new session gets the saved notebook and the end of the chat.
   move(fresh: EngineSnapshot, paneId: string, expectName: string, plan: AccountMove): Promise<HandoverResult>
+  // The owner switched where the agent runs: claims it as begin does (a note built by code; the lead is asked for its own),
+  // then starts it on the new place, or resumes its earlier session there. A start that fails leaves it where it was.
+  switchPlace(fresh: EngineSnapshot, paneId: string, expectName: string, plan: PlaceSwitch): Promise<HandoverResult>
   // The owner's choice after a late or empty notebook.
   choose(fresh: EngineSnapshot, paneId: string, choice: "go" | "cancel"): Promise<HandoverResult>
   // A handover holds the pane: nothing but its own sends may go to it.
@@ -218,16 +256,24 @@ export function createHandovers(deps: HandoverDeps): Handovers {
     handover.phase = "sending"
     deps.switching.add(agent.paneId)
     let result: ChangeResult
+    let undoPlace: (() => Promise<void>) | null = null
     try {
       if (handover.move !== undefined) deps.moveTo?.(agent, handover.move.id)
-      const folder = await deps.freshFolderOf(agent).catch(() => null)
-      result = await deps.startFresh(agent.paneId, folder).catch((error: unknown): ChangeResult => ({ ok: false, error: "failed", detail: String(error) }))
+      const place = handover.place
+      undoPlace = place === undefined ? null : ((await deps.placeTo?.(agent, place).catch(() => null)) ?? null)
+      if (place !== undefined && undoPlace === null) result = { ok: false, error: "failed", detail: "The new place could not be saved." }
+      else {
+        const folder = await deps.freshFolderOf(agent).catch(() => null)
+        const to: FreshTo | undefined = place === undefined ? undefined : { kind: place.kind, resumeId: place.resumeId, provider: place.fromProvider }
+        result = await deps.startFresh(agent.paneId, folder, to).catch((error: unknown): ChangeResult => ({ ok: false, error: "failed", detail: String(error) }))
+      }
     } finally {
       deps.switching.delete(agent.paneId)
     }
     if (!result.ok) {
       if (handover.move !== undefined) deps.clearMove?.(agent)
-      await note(handover, failedNoteText(handover.name))
+      await undoPlace?.().catch(() => undefined)
+      await note(handover, handover.place?.failNote ?? failedNoteText(handover.name))
       return drop(handover, agent)
     }
     deps.freshStarted(agent)
@@ -237,10 +283,12 @@ export function createHandovers(deps: HandoverDeps): Handovers {
     const issue = handover.move === undefined ? issueOf(handover.notebook, notebook) : undefined
     // Sent once, never retried; the notebook stays in Details either way.
     const status = handover.lead ? ((await deps.leadStatus?.(agent).catch(() => null)) ?? null) : null
-    const first = await ownSend(agent, handoverFirstMessage(notebook, deps.decisionsSince?.(agent, handover.sessionId) ?? null, handover.lead ? (deps.leadStart?.(agent, handover.askedAt) ?? null) : null, status), { system: true })
+    const away = handover.place?.resumeId != null ? handover.place.away : undefined
+    const firstText = away !== undefined ? gapFirstMessage(away.label, deps.now() - away.since, notebook) : handoverFirstMessage(notebook, deps.decisionsSince?.(agent, handover.sessionId) ?? null, handover.lead ? (deps.leadStart?.(agent, handover.askedAt) ?? null) : null, status)
+    const first = await ownSend(agent, firstText, { system: true })
     if (handover.move !== undefined) deps.clearMove?.(agent)
     if (first.ok) handover.foldIds.push(first.message.id)
-    await deps.addNote({ workspaceId: handover.workspaceId, paneId: handover.paneId, name: handover.name }, handover.move?.note ?? shiftNoteText(handover.name), true, false, { kind: "handover", tokens: handover.tokens, foldIds: [...handover.foldIds], ...(handover.sessionId === null ? {} : { sessionId: handover.sessionId }), ...(issue === undefined ? {} : { issue }) }).catch(() => undefined)
+    await deps.addNote({ workspaceId: handover.workspaceId, paneId: handover.paneId, name: handover.name }, handover.move?.note ?? handover.place?.note ?? shiftNoteText(handover.name), true, false, { kind: "handover", tokens: handover.tokens, foldIds: [...handover.foldIds], ...(handover.sessionId === null ? {} : { sessionId: handover.sessionId }), ...(issue === undefined ? {} : { issue }) }).catch(() => undefined)
     if (!first.ok) await note(handover, firstMessageFailedNoteText(handover.name, handover.lead))
     await sendHeld(handover, agent)
     if (handover.sessionId !== null && first.ok) unlinked.push({ paneId: handover.paneId, from: handover.sessionId })
@@ -293,18 +341,8 @@ export function createHandovers(deps: HandoverDeps): Handovers {
     handover.phase = "starting"
   }
 
-  const begin: Handovers["begin"] = async (fresh, paneId, expectName, autoNote) => {
-    const agent = fresh.agents.find((candidate) => candidate.paneId === paneId)
-    if (!agent) return { ok: false, status: 404, error: "not_found" }
-    if (expectName !== null && expectName.toLowerCase() !== agent.name.toLowerCase()) return { ok: false, status: 409, error: "changed" }
-    if (!deps.canStartFresh(agent)) return { ok: false, status: 422, error: "unsupported_agent" }
-    if (items.has(paneId)) return { ok: false, status: 409, error: "already" }
-    if (!deps.isIdle(agent)) return { ok: false, status: 409, error: "agent_busy" }
-    const askedAt = new Date(deps.now()).toISOString()
-    const handover: Handover = { paneId, workspaceId: agent.workspaceId, name: agent.name, sessionId: agent.sessionId, askedAt, deadline: deps.now() + waitMs, auto: autoNote !== null, lead: deps.isLead?.(agent) === true, phase: "asking", notebook: null, tokens: deps.tokens?.(agent) ?? null, foldIds: [], held: [] }
-    // Claimed before the first await, so no send slips into the old session.
-    items.set(paneId, handover)
-    if (agent.sessionId !== null && autoNote !== null) triedSessions.add(`${paneId}\n${agent.sessionId}`)
+  // The ask for the agent's own notebook; false when it was surely refused (the claim then ends).
+  const ask = async (handover: Handover, agent: SnapshotAgent): Promise<HandoverResult> => {
     const sent = await ownSend(agent, notebookAsk(deps.decisionsFileOf?.(agent) ?? null), { bare: true, system: true })
     // A plain failure may still have reached the agent, so only a definite refusal ends the claim.
     if (!sent.ok && sent.status !== 502) {
@@ -314,7 +352,77 @@ export function createHandovers(deps: HandoverDeps): Handovers {
       return { ok: false, status: sent.status, error: sent.error }
     }
     if (sent.ok) handover.foldIds.push(sent.message.id)
-    await deps.addNote({ workspaceId: handover.workspaceId, paneId: handover.paneId, name: handover.name }, autoNote ?? askedNoteText(agent.name), false, false, { kind: "ask", tokens: handover.tokens }).catch(() => undefined)
+    return { ok: true }
+  }
+
+  // The built note is in: saved as the notebook, then the usual start. Not built, or too late: the agent is asked for its
+  // own after all, under the guard on a fresh snapshot, when it is the same agent and still idle.
+  const settleBuild = async (handover: Handover): Promise<void> => {
+    const built = handover.built?.note
+    if (built === undefined && deps.now() < handover.deadline) return
+    const notebook = typeof built === "string" ? notebookFromReply(built) : null
+    if (notebook !== null && !notebook.odd && (await deps.notebooks.write(handover.paneId, notebook.text).then(() => true, () => false))) {
+      if (handover.phase !== "building") return
+      handover.notebook = notebook
+      handover.phase = "starting"
+      return
+    }
+    await deps.run(async (fresh) => {
+      if (handover.phase !== "building") return
+      const agent = fresh.agents.find((candidate) => candidate.paneId === handover.paneId)
+      if (!sameAgent(agent, handover)) {
+        handover.cancelNote = failedNoteText(handover.name)
+        return cancelIn(fresh, handover)
+      }
+      if (!deps.isIdle(agent)) return
+      handover.phase = "asking"
+      handover.built = undefined
+      handover.askedAt = new Date(deps.now()).toISOString()
+      handover.deadline = deps.now() + waitMs
+      if ((await ask(handover, agent)).ok) await note(handover, buildFailedNoteText(handover.name))
+    })
+  }
+
+  const begin: Handovers["begin"] = (fresh, paneId, expectName, autoReason) => claim(fresh, paneId, expectName, autoReason, undefined)
+
+  const switchPlace: Handovers["switchPlace"] = async (fresh, paneId, expectName, plan) => {
+    if (deps.placeTo === undefined) return { ok: false, status: 422, error: "unsupported_agent" }
+    return claim(fresh, paneId, expectName, null, plan)
+  }
+
+  const claim = async (fresh: EngineSnapshot, paneId: string, expectName: string | null, autoReason: string | null, place: PlaceSwitch | undefined): Promise<HandoverResult> => {
+    const agent = fresh.agents.find((candidate) => candidate.paneId === paneId)
+    if (!agent) return { ok: false, status: 404, error: "not_found" }
+    if (expectName !== null && expectName.toLowerCase() !== agent.name.toLowerCase()) return { ok: false, status: 409, error: "changed" }
+    if (!deps.canStartFresh(agent)) return { ok: false, status: 422, error: "unsupported_agent" }
+    if (items.has(paneId)) return { ok: false, status: 409, error: "already" }
+    if (!deps.isIdle(agent)) return { ok: false, status: 409, error: "agent_busy" }
+    const askedAt = new Date(deps.now()).toISOString()
+    const lead = deps.isLead?.(agent) === true
+    // Waiting, as Got6 itself knows it; anything unclear asks the agent for its own notebook.
+    // A place switch always gets the built note, as the owner asked for the switch (the lead still writes its own).
+    const reason = lead || deps.buildWaitNote === undefined ? null : (deps.waitReason?.(agent) ?? (place === undefined ? null : "switch"))
+    const handover: Handover = { paneId, workspaceId: agent.workspaceId, name: agent.name, sessionId: agent.sessionId, askedAt, deadline: deps.now() + (reason === null ? waitMs : BUILD_WAIT_MS), auto: autoReason !== null, lead, phase: reason === null ? "asking" : "building", notebook: null, tokens: deps.tokens?.(agent) ?? null, foldIds: [], held: [], ...(place === undefined ? {} : { place }) }
+    // Claimed before the first await, so no send slips into the old session.
+    items.set(paneId, handover)
+    if (agent.sessionId !== null && autoReason !== null) triedSessions.add(`${paneId}\n${agent.sessionId}`)
+    const source = { workspaceId: handover.workspaceId, paneId: handover.paneId, name: handover.name }
+    if (reason !== null && deps.buildWaitNote !== undefined) {
+      const built: NonNullable<Handover["built"]> = { reason, note: undefined }
+      handover.built = built
+      // Read off the guard; the next check takes it, or asks the agent when it could not be built.
+      void deps
+        .buildWaitNote(agent, reason)
+        .catch(() => null)
+        .then((text) => {
+          built.note = text === null || text.trim() === "" ? null : text
+        })
+      await deps.addNote(source, builtNoteText(agent.name, reason, autoReason), false, false, { kind: "ask", tokens: handover.tokens }).catch(() => undefined)
+      return { ok: true }
+    }
+    const asked = await ask(handover, agent)
+    if (!asked.ok) return asked
+    await deps.addNote(source, autoReason === null ? askedNoteText(agent.name) : `${autoReason} ${AUTO_ASKED_TAIL}`, false, false, { kind: "ask", tokens: handover.tokens }).catch(() => undefined)
     return { ok: true }
   }
 
@@ -359,7 +467,7 @@ export function createHandovers(deps: HandoverDeps): Handovers {
       const agent = fresh.agents.find((candidate) => candidate.paneId === paneId)
       const percent = agent ? autoPercent(agent, fresh) : null
       if (!agent || percent === null) return
-      await begin(fresh, paneId, agent.name, autoAskedNoteText(agent.name, percent))
+      await begin(fresh, paneId, agent.name, autoReasonText(agent.name, percent))
     })
   }
 
@@ -368,6 +476,7 @@ export function createHandovers(deps: HandoverDeps): Handovers {
     checking = true
     try {
       for (const handover of [...items.values()]) {
+        if (handover.phase === "building") await settleBuild(handover)
         if (handover.phase === "asking") await settleAsk(handover)
         if (handover.phase !== "starting" && handover.phase !== "cancelling") continue
         // Busy: the next poll tries again; nothing was typed.
@@ -404,6 +513,7 @@ export function createHandovers(deps: HandoverDeps): Handovers {
 
   return {
     begin,
+    switchPlace,
     move,
     choose,
     blocks: (paneId) => items.has(paneId) && !ownSending.has(paneId),

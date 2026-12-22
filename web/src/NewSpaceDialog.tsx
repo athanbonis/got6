@@ -48,7 +48,7 @@ export function NewSpaceDialog({ spaces, onBusy, onCreated, onClose }: NewSpaceD
 
   const errorId = `${id}-error`
   return (
-    <Dialog label="New space" size="wide" onClose={close}>
+    <Dialog label="New project" size="wide" onClose={close}>
       <form className="manage-form" onSubmit={(event) => void submit(event)}>
         <h2 className="dialog-title">New space</h2>
         <label htmlFor={`${id}-name`}>Name</label>
