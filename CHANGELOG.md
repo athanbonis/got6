@@ -21,6 +21,7 @@
 
 ### Fixed
 
+- Phone: a long second or later option on a Decision card wraps inside the card instead of running off its edge, in the chat and in the shell view.
 - The lead is told, once, when a plan step starts waiting for your OK, and its status lists the step under "Needs the owner" until you answer.
 - Shell view: Done today lists every job finished today in the project, also by agents ended, renamed or removed since, and after a restart. Each line says what was done and by whom. It opens by itself when nothing runs, and a project with work done today keeps its mark when no agent is left.
 - Model picker: the picked effort shows a full outline, first and last segments too.

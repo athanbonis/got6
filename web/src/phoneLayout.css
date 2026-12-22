@@ -1173,12 +1173,17 @@ fieldset:has(> .emoji-grid) {
   }
 }
 
-/* Proof and decision cards: the other choices stay small links beside the one main button. */
+/* Proof and decision cards: the other choices stay small links beside the one main button. A long one wraps inside the card. */
 @media (max-width: 559px) {
   .deck-acts .link.sec2 {
-    flex: none;
+    flex: 0 1 auto;
+    max-width: 100%;
+    height: auto;
     min-height: 36px;
+    padding-block: 5px;
     font-size: 15px;
+    text-align: left;
+    overflow-wrap: anywhere;
   }
 }
 
