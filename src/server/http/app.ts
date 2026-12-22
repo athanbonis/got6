@@ -44,7 +44,7 @@ import { createOpenLinks, type OpenLinks } from "../core/openLinks.js"
 import { registerOpenPathRoute, type Launcher } from "../shell/openPath.js"
 import type { EditorFinder } from "../shell/vsCode.js"
 import { COOKIE_NAME, FULL_DENIED_ROUTES, registerSessionGate, TOKEN_ROUTES, type SignIn } from "./sessionGate.js"
-import { registerStateRoutes } from "./stateRoutes.js"
+import { pendingFollowUps, registerStateRoutes } from "./stateRoutes.js"
 import { registerKitRoutes } from "../kit/kitRoutes.js"
 import { createChangeCheck, createStateEvents, DESK_OWNER } from "./stateEvents.js"
 import { createPresence } from "../core/presence.js"
@@ -93,6 +93,7 @@ import { createReposOf } from "../repos/spaceRepos.js"
 import { createPrClaims, type PrClaims } from "../spaces/prClaims.js"
 import { createPrWatchList, type PrWatchList } from "../spaces/prWatchList.js"
 import type { PostedBook } from "../prs/postedComments.js"
+import { dropFinished, registerFinishRoutes, type FinishDeps } from "../spaces/finishRoutes.js"
 import { createSpaceStatus, noSpaceStatus } from "../spaces/spaceStatus.js"
 import type { GhRunner } from "../core/gh.js"
 import { redactSecrets } from "../messages/activityLog.js"
@@ -1019,6 +1020,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }
     spaceStatus.check(snapshot.spaces)
   })
+  const finishDeps: FinishDeps = { spaceHomes, plans: leadPlans.all, followUpSpaces: () => pendingFollowUps(scheduler?.view().followUps ?? []).keys() }
+  poller.onTick?.((snapshot) => dropFinished(snapshot, finishDeps).catch(() => undefined))
   // A step tied to an agent ticks when that agent finishes a job.
   poller.onTick?.(async () => leadPlans.tick(new Set(), (paneId, since) => agentOutcome(store.all(), paneId, since), (paneId, since) => agentReportLine(store.all(), paneId, since)))
   if (leadRuntime) poller.onTick?.((snapshot) => leadRuntime.check(snapshot))
@@ -1258,7 +1261,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       if (wait === null) return null
       const names = new Map((poller.current()?.agents ?? []).map((agent) => [agent.paneId, agent.name]))
       return { command: wait.label, at: new Date(wait.since).toISOString(), waitingFor: wait.holders.map((holder) => names.get(holder) ?? holder), busy: wait.busy, slots: wait.slots }
-    }, onHost: (req) => deviceGate?.isDevice(req) !== true, update: updates ? updates.view : undefined, stepsOf: deps.replies ? (agent) => openSteps.progress(agent) : undefined, accountOf: deps.accounts || deps.providers ? (agent) => deps.accounts?.startedAccount(agent, agent.agentType)?.label ?? deps.providers?.startedLabel(agent) : undefined, leadDesk: leadRuntime && deps.leadDesk ? { view: leadRuntime.view, deskId: () => deps.leadDesk?.data().workspaceId ?? null, queuedFor: leadRuntime.queuedFor, queuedAll: leadRuntime.queuedAll } : undefined, plans: leadPlans.all, followUps: () => scheduler?.view().followUps ?? [], presence: (request) => {
+    }, onHost: (req) => deviceGate?.isDevice(req) !== true, update: updates ? updates.view : undefined, stepsOf: deps.replies ? (agent) => openSteps.progress(agent) : undefined, accountOf: deps.accounts || deps.providers ? (agent) => deps.accounts?.startedAccount(agent, agent.agentType)?.label ?? deps.providers?.startedLabel(agent) : undefined, leadDesk: leadRuntime && deps.leadDesk ? { view: leadRuntime.view, deskId: () => deps.leadDesk?.data().workspaceId ?? null, queuedFor: leadRuntime.queuedFor, queuedAll: leadRuntime.queuedAll } : undefined, plans: leadPlans.all, prsOf: spaceStatus.prs, followUps: () => scheduler?.view().followUps ?? [], presence: (request) => {
       const view = presence.view(clientOf(request))
       return talkOn() ? view : { ...view, talk: null }
     } })
@@ -1657,6 +1660,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   })
   if (deps.limitsHistory) registerLimitsHistoryRoutes(app, { history: deps.limitsHistory })
   if (deps.spendCap) registerSpendCapRoutes(app, { poller, withFreshSnapshot, spaceHomes, spendCap: deps.spendCap })
+  registerFinishRoutes(app, { ...finishDeps, withFreshSnapshot })
   registerSpendLimitRoutes(app, { poller, withFreshSnapshot, spaceHomes, globalTokens: () => Number(deps.got6Settings?.value("spendingSpaceTokens") ?? SETTING_DEFAULTS.spendingSpaceTokens) })
   if (deps.shellRuns) {
     const shellRuns = deps.shellRuns

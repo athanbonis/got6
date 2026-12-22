@@ -1,9 +1,9 @@
 import { expect, test } from "vitest"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { PlanItem } from "../../src/shared/leadPlan.js"
-import type { Agent, FinishedJob, PendingPermission, Space } from "../../src/shared/types.js"
+import type { Agent, FinishedJob, PendingPermission, Space, SpacePr } from "../../src/shared/types.js"
 import { cardOrFirst, deckIdOfKey, firstCardIn, type DeckItem } from "../../web/src/deckCards.js"
-import { cardsBySpace, doneLine, drawingSpot, foldMarks, MAX_MARKS, markPlace, markTap, panelMeta, projectProgress, type ProjectProgress } from "../../web/src/leadShell/shellProgress.js"
+import { cardsBySpace, doneLine, drawingSpot, foldMarks, leftShort, markDrift, MAX_MARKS, MAX_MARKS_WIDE, markPlace, markTap, panelMeta, projectProgress, type ProjectProgress } from "../../web/src/leadShell/shellProgress.js"
 import { spaceRows } from "../../web/src/shell/shellSpaceRows.js"
 
 const agent = (paneId: string, workspaceId: string, extra: Partial<Agent> = {}): Agent => ({ paneId, tabId: "t", workspaceId, name: paneId, agentType: "claude", status: "idle", sessionId: null, cwd: "/x", managed: true, gone: false, subagents: [], usage: null, delegate: false, model: null, avatar: null, ...extra })
@@ -21,7 +21,7 @@ function progress(spaces: Space[], agents: Agent[], asks: PendingPermission[] = 
   return projectProgress({ spaces, agents, rows, asks, decisions, deskId: null, now: NOW })
 }
 
-const project = (id: string, kind: ProjectProgress["kind"], cards = 0): ProjectProgress => ({ id, name: id, kind, short: kind, cards, repo: null, hasPlan: false, done: [], total: 0, now: [], next: [], queued: [], followUps: [], waiting: [], doneToday: [], quiet: "No agents" })
+const project = (id: string, kind: ProjectProgress["kind"], cards = 0): ProjectProgress => ({ id, name: id, kind, short: kind, cards, repo: null, hasPlan: false, done: [], total: 0, now: [], next: [], queued: [], followUps: [], waiting: [], doneToday: [], quiet: "No agents", left: null })
 
 test("a plan reads as done folded, now with the agent's own steps, next with what each waits on", () => {
   const spaces = [
@@ -84,8 +84,9 @@ test("a project that needs the owner counts its cards and asks", () => {
 test("the desk, the lead and gone agents are left out; a plan alone is enough for a mark", () => {
   const spaces = [space("desk", { leadDesk: true }), space("a"), space("b", { plan: plan(step("Start", "open")) }), space("c")]
   const out = progress(spaces, [agent("l", "a", { deskLead: true }), agent("g", "c", { gone: true }), agent("x", "desk")])
-  expect(out.map((p) => p.id)).toEqual(["b"])
-  expect(out[0]).toMatchObject({ kind: "idle", quiet: "No agents", next: [{ title: "Start", waits: null }] })
+  // a and c have nothing left in them but are not marked finished: unfinished.
+  expect(out.map((p) => [p.id, p.kind])).toEqual([["a", "unfinished"], ["b", "idle"], ["c", "unfinished"]])
+  expect(out[1]).toMatchObject({ kind: "idle", quiet: "No agents", next: [{ title: "Start", waits: null }] })
 })
 
 test("folding: up to six marks show each project, most urgent first", () => {
@@ -97,21 +98,35 @@ test("folding: up to six marks show each project, most urgent first", () => {
   expect(marks.foldLabel).toBeNull()
 })
 
-test("folding: at seven the idle ones fold into one +N idle mark", () => {
-  const seven = [project("pay", "needs", 2), project("infra", "running"), project("web", "stuck"), project("api", "running"), project("docs", "idle"), project("mobile", "idle"), project("stats", "idle")]
-  const marks = foldMarks(seven)
-  expect(marks.shown.map((p) => p.id)).toEqual(["pay", "web", "infra", "api"])
-  expect(marks.folded.map((p) => p.id)).toEqual(["docs", "mobile", "stats"])
-  expect(marks.foldLabel).toBe("+3 idle")
+test("folding: six stay on a phone and the rest fold, least urgent first", () => {
+  const faint = Array.from({ length: 6 }, (_, i) => project(`u${i}`, "unfinished"))
+  const marks = foldMarks([...faint, project("pay", "needs", 2), project("docs", "idle"), project("infra", "running"), project("web", "stuck"), project("api", "running")])
+  expect(marks.shown.map((p) => p.id)).toEqual(["pay", "web", "infra", "api", "docs", "u0"])
+  expect(marks.folded.map((p) => p.id)).toEqual(["u1", "u2", "u3", "u4", "u5"])
+  expect(marks.foldLabel).toBe("+5 unfinished")
 })
 
-test("folding: with too many busy ones the least urgent fold too, as +N more", () => {
-  const many = [...Array.from({ length: 7 }, (_, i) => project(`r${i}`, "running")), project("n", "needs", 1), project("i", "idle")]
-  const marks = foldMarks(many)
-  expect(marks.shown).toHaveLength(MAX_MARKS - 1)
-  expect(marks.shown[0]?.id).toBe("n")
-  expect(marks.folded.map((p) => p.id)).toEqual(["r4", "r5", "r6", "i"])
-  expect(marks.foldLabel).toBe("+4 more")
+test("folding: the label says idle or more when that is what folds", () => {
+  const running = Array.from({ length: MAX_MARKS }, (_, i) => project(`r${i}`, "running"))
+  expect(foldMarks([...running, project("i", "idle"), project("j", "idle")]).foldLabel).toBe("+2 idle")
+  expect(foldMarks([...running, project("i", "idle"), project("u", "unfinished")]).foldLabel).toBe("+2 more")
+  expect(foldMarks([...running, project("r9", "running")]).foldLabel).toBe("+1 more")
+})
+
+test("folding: a wide screen shows ten before it folds", () => {
+  const ten = Array.from({ length: 10 }, (_, i) => project(`u${i}`, "unfinished"))
+  expect(foldMarks(ten, MAX_MARKS_WIDE)).toMatchObject({ folded: [], foldLabel: null })
+  expect(foldMarks([...ten, project("last", "unfinished")], MAX_MARKS_WIDE)).toMatchObject({ foldLabel: "+1 unfinished", folded: [{ id: "last" }] })
+})
+
+test("drift: what needs the owner or is stuck stays still, running moves more than idle and unfinished", () => {
+  expect(markDrift("needs", 0)).toBeNull()
+  expect(markDrift("stuck", 3)).toBeNull()
+  expect(markDrift("running", 0)?.px).toBe(6)
+  expect(markDrift("idle", 0)?.px).toBe(2)
+  expect(markDrift("unfinished", 0)?.px).toBe(2)
+  const paces = Array.from({ length: 11 }, (_, i) => markDrift("running", i)).map((drift) => `${drift?.x}/${drift?.y}`)
+  expect(new Set(paces).size).toBe(11)
 })
 
 test("needs-you jump: a project waiting on the owner with a card goes straight to the card, not the panel", () => {
@@ -200,10 +215,63 @@ test("an agent's written steps come with its part; counts alone give none", () =
 
 const finished = (id: string, minutes: number, extra: Partial<FinishedJob> = {}): FinishedJob => ({ id, paneId: "old", name: "old", at: new Date(NOW - minutes * 60_000).toISOString(), said: "Added the index.", ...extra })
 
-test("a project with work done today but no agents left still gets an idle mark", () => {
-  const out = progress([space("a", { finished: [finished("r", 60)] }), space("b", { finished: [finished("y", 60 * 20)] })], [])
-  expect(out).toHaveLength(1)
-  expect(out[0]).toMatchObject({ id: "a", kind: "idle", quiet: "No agents", now: [], doneToday: [{ key: "r", text: "Added the index", who: "old" }] })
+const pr = (n: number, state: SpacePr["state"]): SpacePr => ({ label: `#${n}`, url: `https://github.com/example/app/pull/${n}`, state })
+const urls = (...prs: SpacePr[]): string[] => prs.map((one) => one.url)
+
+test("a project with no agents, plan or follow-ups is unfinished, with today's jobs still in its panel", () => {
+  const out = progress([space("a", { finished: [finished("r", 60)] }), space("b")], [])
+  expect(out.map((p) => p.kind)).toEqual(["unfinished", "unfinished"])
+  expect(out[0]).toMatchObject({ id: "a", short: "no agents", now: [], doneToday: [{ key: "r", text: "Added the index", who: "old" }] })
+  expect(panelMeta(out[1]!)).toBe("No open PRs")
+})
+
+test("an unfinished project that waits on the owner is a normal mark", () => {
+  const [p] = progress([space("a", { prs: [pr(1, "review")] })], [], [], [decision("d", { workspaceId: "a" })])
+  expect(p).toMatchObject({ kind: "needs", left: null })
+})
+
+test("the words under an unfinished name say what its PRs wait for", () => {
+  const words = (...prs: SpacePr[]): string => leftShort({ prs, merged: false, ask: false })
+  expect(words(pr(1, "review"))).toBe("PR to review")
+  expect(words(pr(1, "review"), pr(2, "review"), pr(3, "merged"))).toBe("2 PRs to review")
+  expect(words(pr(1, "draft"))).toBe("PR in draft")
+  expect(words(pr(1, "approved"))).toBe("PR approved")
+  expect(words(pr(1, "draft"), pr(2, "review"))).toBe("2 PRs open")
+  expect(words(pr(1, "unknown"))).toBe("PR open")
+})
+
+test("all merged asks Finished?; Keep stops asking until another PR is merged there", () => {
+  const prs = [pr(1, "merged"), pr(2, "merged")]
+  const [asked] = progress([space("a", { prs })], [])
+  expect(asked).toMatchObject({ short: "finished?", left: { ask: true, merged: true } })
+  expect(panelMeta(asked!)).toBe("2 of 2 PRs merged")
+  const finish = { said: "keep" as const, seen: urls(...prs) }
+  expect(progress([space("a", { prs, finish })], [])[0]).toMatchObject({ short: "all merged", left: { ask: false } })
+  // A new one is open: not yet. Merged: it asks again.
+  expect(progress([space("a", { prs: [...prs, pr(3, "review")], finish })], [])[0]).toMatchObject({ short: "PR to review", left: { ask: false } })
+  expect(progress([space("a", { prs: [...prs, pr(3, "merged")], finish })], [])[0]).toMatchObject({ short: "finished?", left: { ask: true } })
+})
+
+test("Finished takes the mark off until a new PR, an agent or a plan comes", () => {
+  const prs = [pr(1, "merged")]
+  const finish = { said: "finished" as const, seen: urls(...prs) }
+  expect(progress([space("a", { prs, finish })], [])).toEqual([])
+  expect(progress([space("a", { prs: [...prs, pr(2, "draft")], finish })], [])[0]).toMatchObject({ kind: "unfinished", short: "PR in draft" })
+  expect(progress([space("a", { prs, finish })], [agent("p1", "a", { status: "working" })])[0]).toMatchObject({ kind: "running" })
+  expect(progress([space("a", { prs, finish, plan: plan(step("Start", "open")) })], [])[0]).toMatchObject({ kind: "idle" })
+})
+
+test("eight to eleven marks sit in rows that clear each other and the drawing", () => {
+  const spot = { cx: 195, cy: 300, r: 100 }
+  for (const count of [7, 8, 10, 11]) {
+    const places = Array.from({ length: count }, (_, i) => markPlace(i, spot, count))
+    for (const side of [true, false]) {
+      const ys = places.filter((place) => place.left === side).map((place) => place.y)
+      ys.slice(1).forEach((y, i) => expect(y - ys[i]!).toBeGreaterThanOrEqual(46))
+    }
+    // The words' nearest edge (16 px up or down) is outside the drawing.
+    for (const place of places) expect(Math.hypot(place.x - spot.cx, Math.max(0, Math.abs(place.y - spot.cy) - 16))).toBeGreaterThan(spot.r)
+  }
 })
 
 test("queued messages, follow-ups, waiting rows and done jobs come with their project", () => {

@@ -1,3 +1,4 @@
+import { MAX_MARKS, MAX_MARKS_WIDE } from "./shellProgress.js"
 import type { ShellView } from "./leadShellMachine.js"
 
 // The waiting Decision cards in the shell view: when they show, how much room they take, swipes and the "All answered." note. Pure.
@@ -47,6 +48,22 @@ export function shellFit(frame: number, art: number, cards: number, top: number)
   const room = Math.max(0, cardTop - CARD_CLEAR - top)
   const scale = Math.max(MIN_SCALE, Math.min(CARDS_SCALE, room / art))
   return { scale: Math.round(scale * 1000) / 1000, shift: Math.round(top + room / 2 - frame / 2) }
+}
+
+// A phone with no card or panel open: the drawing is a little smaller, so the names beside it fit.
+export const CALM_PHONE = { scale: 0.68, shift: -20 }
+
+// Widths are the frame's own: the projects panel beside it takes some of a window.
+const PHONE_FRAME = 560
+const WIDE_FRAME = 760
+
+export function calmFit(width: number, view: ShellView): { scale: number; shift: number } | null {
+  return width < PHONE_FRAME && view === "shell" ? CALM_PHONE : null
+}
+
+// How many marks fit before the rest fold.
+export function marksThatFit(width: number): number {
+  return width < WIDE_FRAME ? MAX_MARKS : MAX_MARKS_WIDE
 }
 
 // A swipe must go this far sideways, and clearly more sideways than up or down.

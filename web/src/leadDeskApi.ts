@@ -1,4 +1,5 @@
 import { isRecord } from "../../src/shared/guards.js"
+import type { SpaceFinish } from "../../src/shared/types.js"
 import type { CapChoice } from "../../src/shared/spendCap.js"
 import { apiFetch } from "./apiFetch.js"
 import { parseDoneEntry, type DoneEntry } from "../../src/shared/leadDone.js"
@@ -88,6 +89,11 @@ export function saveLeadMessages(workspaceId: string, on: boolean): Promise<Lead
 // The owner acts on a step of a space's plan (found by its text); the lead is told by the server.
 export function planAction(spaceId: string, action: "approve" | "skip", text: string): Promise<LeadDeskResult> {
   return call(`/api/lead-desk/plan/${encodeURIComponent(spaceId)}/${action}`, "POST", { text }, nothing)
+}
+
+// "Finished" or "Keep" on a project with nothing running; seen: the PRs the panel showed.
+export function saveFinish(spaceId: string, finish: SpaceFinish): Promise<LeadDeskResult> {
+  return call(`/api/spaces/${encodeURIComponent(spaceId)}/finish`, "PUT", finish, nothing)
 }
 
 // The owner's pick on a question of a set: kept as a draft, nothing is sent. option null: typed text.

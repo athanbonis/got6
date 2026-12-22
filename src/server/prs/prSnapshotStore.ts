@@ -27,7 +27,7 @@ function isSnapshot(value: unknown): value is PrSnapshot {
   if (!isRecord(value)) return false
   const { state, draft, merge, review, head, reviews, comments, inline, checks } = value
   return (
-    isText(state) && STATES.has(state) && typeof draft === "boolean" && isText(merge) && isText(review) && isText(head) && isCount(comments) && isCount(inline) && (value.quietComments === undefined || isCount(value.quietComments)) && (value.quietInline === undefined || isCount(value.quietInline)) &&
+    (value.title === undefined || isText(value.title)) && isText(state) && STATES.has(state) && typeof draft === "boolean" && isText(merge) && isText(review) && isText(head) && isCount(comments) && isCount(inline) && (value.quietComments === undefined || isCount(value.quietComments)) && (value.quietInline === undefined || isCount(value.quietInline)) &&
     Array.isArray(reviews) && reviews.every((one) => isRecord(one) && isText(one.author) && isText(one.state) && isText(one.commit) && isText(one.at)) &&
     Array.isArray(checks) && checks.every((one) => isRecord(one) && isText(one.name) && isText(one.result) && RESULTS.has(one.result))
   )

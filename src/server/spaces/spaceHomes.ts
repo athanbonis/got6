@@ -8,7 +8,8 @@ import { ownerTopic, parseTopicHistory, pushVersion, type TopicAuthor, type Topi
 import { checkSetupCommand } from "../../shared/worktreeSetup.js"
 import { DEFAULT_PERMISSION_MODE, isPermissionMode, type PermissionMode } from "../../shared/permissionMode.js"
 import { checkExtraRepoPath, checkExtraRepos } from "../../shared/extraRepos.js"
-import type { Space } from "../../shared/types.js"
+import { parseFinish } from "../../shared/projectFinish.js"
+import type { Space, SpaceFinish } from "../../shared/types.js"
 import { describeFolder, isDirectory, isInsideRoot, isRemotePath, lastSegment, readOptional, writeAtomically, type FolderInfo } from "../core/folders.js"
 import type { EngineSnapshot, EngineSpace } from "../engine/engine.js"
 import { detectWorkflow, type Workflow } from "./workflowPack.js"
@@ -75,6 +76,9 @@ export interface SpaceHomes {
   // The space's own daily token limit for the spending warning; null uses the global one.
   spendLimit(space: EngineSpace): number | null
   setSpendLimit(space: EngineSpace, tokens: number | null): Promise<void>
+  // The owner's last "Finished" or "Keep" in the shell view; null when neither.
+  finish(space: EngineSpace): SpaceFinish | null
+  setFinish(space: EngineSpace, finish: SpaceFinish | null): Promise<void>
   // The space's daily spend caps in tokens, per agent and for the whole space: an agent at one is paused. null is off.
   spendCap(space: EngineSpace): { agent: number | null; space: number | null }
   setSpendCap(space: EngineSpace, cap: { agent: number | null; space: number | null }): Promise<void>
@@ -132,7 +136,7 @@ export interface TopicInfo {
 }
 
 // path is null for a space the app knows only a topic, links or an emoji for. mode is stored only when not the default, main only when on.
-type Entry = { workspaceId: string; label: string; path: string | null; topic?: string; links?: SpaceAbout["links"]; emoji?: string; setup?: string; mode?: PermissionMode; allowRules?: string[]; repos?: string[]; limits?: SpaceLimits; spend?: number; cap?: { agent?: number; space?: number }; main?: true; lead?: boolean; handover?: false; untrusted?: true; outside?: true; source?: string; autoLinks?: AutoLinkState["shown"]; moreLinks?: AutoLinkState["more"]; linksRemoved?: string[]; topicBy?: { by: TopicAuthor; at: string }; topicHistory?: TopicVersion[]; autoText?: string; workflow?: Workflow; workflowSet?: true; roles?: RoleModels }
+type Entry = { workspaceId: string; label: string; path: string | null; topic?: string; links?: SpaceAbout["links"]; emoji?: string; setup?: string; mode?: PermissionMode; allowRules?: string[]; repos?: string[]; limits?: SpaceLimits; spend?: number; cap?: { agent?: number; space?: number }; main?: true; lead?: boolean; handover?: false; untrusted?: true; outside?: true; source?: string; autoLinks?: AutoLinkState["shown"]; moreLinks?: AutoLinkState["more"]; linksRemoved?: string[]; topicBy?: { by: TopicAuthor; at: string }; topicHistory?: TopicVersion[]; autoText?: string; workflow?: Workflow; workflowSet?: true; roles?: RoleModels; finish?: SpaceFinish }
 type FolderAgent = { workspaceId: string; cwd: string }
 // github: "org/repo" when the folder's origin is a GitHub remote.
 type HomeInfo = { exists: boolean; label: string; isRepo: boolean; github?: string }
@@ -157,7 +161,8 @@ function toEntry(value: unknown): Entry | null {
   const withSource: Entry = source === null ? base : { ...base, source: `${source.org}/${source.repo}` }
   const roles = parseRoleModels(value.roles)
   const withRoles: Entry = Object.keys(roles).length === 0 ? withSource : { ...withSource, roles }
-  const entry: Entry = value.outside === true && value.path !== null ? { ...withRoles, outside: true } : withRoles
+  const withAnswer = withFinish(withRoles, parseFinish(value.finish))
+  const entry: Entry = value.outside === true && value.path !== null ? { ...withAnswer, outside: true } : withAnswer
   // A hand-edited topic, link list or emoji that no longer passes the checks is dropped, the folder kept.
   const checked = checkSpaceAbout({ topic: value.topic ?? "", links: value.links ?? [] })
   const withAuto = withWorkflow(withTopicState(withAutoLinks(entry, parseAutoLinks(value.autoLinks, value.moreLinks, value.linksRemoved)), parseTopicState(value)), isWorkflow(value.workflow) ? value.workflow : undefined, value.workflowSet === true)
@@ -341,6 +346,11 @@ function withSpend(entry: Entry, tokens: number | null): Entry {
   return tokens === null ? rest : { ...rest, spend: tokens }
 }
 
+function withFinish(entry: Entry, finish: SpaceFinish | null): Entry {
+  const { finish: _old, ...rest } = entry
+  return finish === null ? rest : { ...rest, finish }
+}
+
 function withMain(entry: Entry, on: boolean): Entry {
   const { main: _old, ...rest } = entry
   return on ? { ...rest, main: true } : rest
@@ -369,7 +379,7 @@ function withLead(entry: Entry, on: boolean | undefined): Entry {
 }
 
 function isBare(entry: Entry): boolean {
-  return entry.path === null && entry.emoji === undefined && entry.setup === undefined && entry.mode === undefined && entry.allowRules === undefined && entry.repos === undefined && entry.main === undefined && entry.lead === undefined && entry.handover === undefined && entry.untrusted === undefined && entry.limits === undefined && entry.spend === undefined && entry.cap === undefined && isEmptyAbout(aboutOf(entry)) && entry.autoLinks === undefined && entry.moreLinks === undefined && entry.linksRemoved === undefined && entry.topicHistory === undefined && entry.autoText === undefined && entry.workflow === undefined && entry.roles === undefined
+  return entry.path === null && entry.emoji === undefined && entry.setup === undefined && entry.mode === undefined && entry.allowRules === undefined && entry.repos === undefined && entry.main === undefined && entry.lead === undefined && entry.handover === undefined && entry.untrusted === undefined && entry.limits === undefined && entry.spend === undefined && entry.cap === undefined && isEmptyAbout(aboutOf(entry)) && entry.autoLinks === undefined && entry.moreLinks === undefined && entry.linksRemoved === undefined && entry.topicHistory === undefined && entry.autoText === undefined && entry.workflow === undefined && entry.roles === undefined && entry.finish === undefined
 }
 
 function aboutOf(entry: Entry | undefined): SpaceAbout {
@@ -447,6 +457,7 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
           ...(found?.limits === undefined ? {} : { limits: found.limits }),
           ...(found?.spend === undefined ? {} : { spend: found.spend }),
           ...(found?.cap === undefined ? {} : { cap: found.cap }),
+          ...(found?.finish === undefined ? {} : { finish: found.finish }),
           ...(found?.topicBy === undefined ? {} : { topicBy: found.topicBy }),
           ...(found?.topicHistory === undefined ? {} : { topicHistory: found.topicHistory }),
           ...(found?.autoText === undefined ? {} : { autoText: found.autoText }),
@@ -613,6 +624,12 @@ export async function openSpaceHomes(dir: string, now: () => number = Date.now):
     },
     setSpendLimit(space, tokens) {
       return change(space, (entry) => withSpend(entry, tokens))
+    },
+    finish(space) {
+      return find(entries, space)?.finish ?? null
+    },
+    setFinish(space, finish) {
+      return change(space, (entry) => withFinish(entry, finish))
     },
     spendCap(space) {
       const found = find(entries, space)?.cap
@@ -824,6 +841,7 @@ export function createHomeResolver(
           const limits = homes.limits(space)
           const spend = homes.spendLimit(space)
           const auto = homes.autoLinks(space)
+          const finish = homes.finish(space)
           const topicInfo = homes.topicInfo(space)
           const info = home === null ? null : await infoOf(home)
           // A plain space folder is no repo, so it gets no worktree; a clone of an org named "spaces" stays managed.
@@ -843,6 +861,7 @@ export function createHomeResolver(
             ...(extraRepos.length === 0 ? {} : { extraRepos }),
             ...(limits === null ? {} : { limitedBy: limits.source }),
             ...(spend === null ? {} : { spendLimit: spend }),
+            ...(finish === null ? {} : { finish }),
             ...(homes.autoHandover(space) ? {} : { autoHandoverOff: true as const }),
           }
         }),

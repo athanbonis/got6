@@ -15,7 +15,11 @@
 
 .sp-g.sp-idle {
   border: 1.5px solid var(--muted);
-  opacity: 0.7;
+}
+
+/* Nothing runs, not finished: colour, not opacity, so the words keep a 4.5:1 contrast. */
+.sp-g.sp-unfinished {
+  border: 1.5px dotted light-dark(#75716a, #858179);
 }
 
 .sp-g.sp-running {
@@ -73,7 +77,6 @@
 .sp-orbit button {
   display: flex;
   align-items: center;
-  gap: 7px;
   min-height: 44px;
   padding: 0 4px;
   border: 0;
@@ -84,9 +87,46 @@
   pointer-events: auto;
 }
 
-.sp-orbit li.left button {
+.sp-dy {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sp-orbit li.left .sp-dy {
   flex-direction: row-reverse;
   text-align: right;
+}
+
+/* A slow drift, each mark with its own two periods; it stops while one is pointed at, focused or open. */
+.sp-dx[data-drift] {
+  animation: sp-dx var(--dx-s) ease-in-out var(--dx-from) infinite alternate;
+}
+
+.sp-dx[data-drift] .sp-dy {
+  animation: sp-dy var(--dy-s) ease-in-out var(--dy-from) infinite alternate;
+}
+
+.sp-orbit:is([data-paused], :has(button:hover, button:focus-visible)) :is(.sp-dx, .sp-dy) {
+  animation-play-state: paused;
+}
+
+@keyframes sp-dx {
+  from {
+    transform: translateX(calc(-1 * var(--d)));
+  }
+  to {
+    transform: translateX(var(--d));
+  }
+}
+
+@keyframes sp-dy {
+  from {
+    transform: translateY(calc(-1 * var(--d)));
+  }
+  to {
+    transform: translateY(var(--d));
+  }
 }
 
 .sp-o-text {
@@ -112,8 +152,12 @@
   color: var(--error);
 }
 
-.sp-orbit li.sp-idle .sp-o-text {
-  opacity: 0.65;
+.sp-orbit li.sp-idle .sp-o-text b {
+  color: color-mix(in srgb, var(--text) 80%, var(--bg));
+}
+
+.sp-orbit li.sp-unfinished .sp-o-text :is(b, span) {
+  color: light-dark(#75716a, #858179);
 }
 
 .sp-orbit li.picked .sp-o-text b {
@@ -639,6 +683,8 @@ button.sp-tap {
 @media (prefers-reduced-motion: reduce) {
   .sp-g.sp-running,
   .sp-orbit,
+  .sp-dx[data-drift],
+  .sp-dx[data-drift] .sp-dy,
   .sp-pan,
   .sp-flash .deck {
     animation: none;
@@ -659,6 +705,24 @@ button.sp-tap {
 
 .sp-gate button:disabled {
   opacity: 0.5;
+}
+
+.sp-ask-end {
+  margin: 8px 0 10px;
+}
+
+.sp-ask-end p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.sp-ask-end button {
+  min-height: 44px;
+}
+
+.sp-end {
+  min-height: 44px;
+  padding-left: 0;
 }
 
 .sp-part-err {

@@ -18,9 +18,10 @@ const OID = /^[0-9a-f]{7,64}$/
 const FAILED = new Set(["FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"])
 const PASSED = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"])
 const MAX_NAME = 60
+const MAX_TITLE = 200
 
 const FIELDS = `fragment F on PullRequest {
-  state merged isDraft mergeStateStatus reviewDecision headRefOid
+  title state merged isDraft mergeStateStatus reviewDecision headRefOid
   latestReviews(first: 20) { nodes { author { login } state submittedAt commit { oid } } }
   comments(last: 50) { totalCount nodes { databaseId author { __typename login } } }
   reviewThreads(first: 100) { nodes { comments(first: 20) { totalCount nodes { databaseId pullRequestReview { databaseId } author { __typename login } } } } }
@@ -48,6 +49,9 @@ export function prsGraphqlArgs(refs: readonly PrRef[]): string[] {
 function plain(value: unknown): string {
   return typeof value === "string" ? value.replace(/[^\w .\-/:()+#]/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_NAME) : ""
 }
+
+// A PR's title in any language, one line, for the page.
+const titleOf = (value: unknown): string => (typeof value === "string" ? value.replace(/[\p{C}\s]+/gu, " ").trim().slice(0, MAX_TITLE) : "")
 
 export function checkOf(node: unknown): CheckInfo | null {
   if (!isRecord(node)) return null
@@ -113,7 +117,9 @@ export function snapshotOf(pr: unknown, posted: PostedCheck = NONE_POSTED): PrSn
   const threads = nodesOf(pr.reviewThreads).map((thread) => (isRecord(thread) ? quietIn(thread.comments, true, posted) : 0))
   const quietInline = threads.some((count) => count === undefined) ? undefined : threads.reduce<number>((sum, count) => sum + (count ?? 0), 0)
   const quietComments = quietIn(pr.comments, false, posted)
+  const title = titleOf(pr.title)
   return {
+    ...(title === "" ? {} : { title }),
     state,
     draft: pr.isDraft === true,
     merge: text(pr.mergeStateStatus),

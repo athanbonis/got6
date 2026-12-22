@@ -6,7 +6,7 @@ import type { ShellState } from "../shell/shellGeometry.js"
 import type { ShellLayer } from "../shell/shellLayers.js"
 import { LeadShellContext, type LeadShellValue } from "./leadShellContext.js"
 import { canvasTap, chatReachable, escapeIsOurs, headerButtonLabel, nextView, ringsOpen, shellForward, shellSpeed, START_VIEW } from "./leadShellMachine.js"
-import { allAnswered, ALL_ANSWERED_MS, cardsMaxHeight, cardsShown, panelMaxHeight, shellFit } from "./leadShellCards.js"
+import { allAnswered, ALL_ANSWERED_MS, calmFit, cardsMaxHeight, cardsShown, marksThatFit, panelMaxHeight, shellFit } from "./leadShellCards.js"
 import { opensSpace, ringGap, ringRows, sceneSize } from "./leadShellRings.js"
 import { detailRoom, panelHeight, PANEL_LIFT, ringDetail, tapRing } from "./leadShellDetail.js"
 import { spacesSummary, type SpaceRows } from "../shell/shellSpaceRows.js"
@@ -140,7 +140,7 @@ export function LeadShellFrame(props: Props) {
   const headClear = phone ? HEAD_CLEAR_PHONE : HEAD_CLEAR_DESKTOP
   // An open project panel takes the cards' place, so the shell fits above it the same way.
   const panelOn = view === "shell" && project !== null && panelH > 0
-  const fit = panelOn ? shellFit(box.h, size.h, panelH, headClear) : cardsOn ? shellFit(box.h, size.h, cardsBox.h, headClear) : null
+  const fit = panelOn ? shellFit(box.h, size.h, panelH, headClear) : cardsOn ? shellFit(box.h, size.h, cardsBox.h, headClear) : calmFit(box.w, view)
   const pressRow = (id: string): void => {
     const tap = tapRing(picked, id)
     if (tap.kind === "open") goTo(tap.spaceId)
@@ -240,6 +240,7 @@ export function LeadShellFrame(props: Props) {
           <ShellProgress
             projects={props.projects}
             spot={drawingSpot(box, size, fit)}
+            max={marksThatFit(box.w)}
             picked={project}
             maxH={panelMaxHeight(box.h, headClear)}
             onPick={setProject}

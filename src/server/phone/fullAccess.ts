@@ -150,6 +150,7 @@ const FULL_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "/api/spaces/:workspaceId/emoji": ["PUT"],
   "/api/spaces/:workspaceId/extra-repos": ["GET", "PUT"],
   "/api/spaces/:workspaceId/extra-repos/new": ["POST"],
+  "/api/spaces/:workspaceId/finish": ["PUT"],
   "/api/spaces/:workspaceId/group": ["PUT"],
   "/api/spaces/:workspaceId/lead-messages": ["GET", "PUT"],
   "/api/spaces/:workspaceId/limits": ["DELETE"],

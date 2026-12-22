@@ -41,6 +41,20 @@ export interface FinishedJob {
   said: string
 }
 
+// A PR of a space as Got6 last saw it. unknown: not looked up yet. Closed ones are left out.
+export interface SpacePr {
+  label: string
+  url: string
+  title?: string
+  state: "review" | "approved" | "draft" | "merged" | "unknown"
+}
+
+// The owner's last answer on whether a project is finished, and the PRs shown then.
+export interface SpaceFinish {
+  said: "finished" | "keep"
+  seen: string[]
+}
+
 export interface Space {
   id: string
   label: string
@@ -68,6 +82,10 @@ export interface Space {
   folderSpace?: boolean
   // The lead's plan for this space today (set_plan); left out when none.
   plan?: SpacePlan
+  // Its PRs, for the shell view; left out while an agent is there and when none.
+  prs?: SpacePr[]
+  // Left out when the owner said neither Finished nor Keep.
+  finish?: SpaceFinish
   // Follow-ups waiting that involve this space ("after X: send Y"); left out when none.
   followUps?: PendingFollowUp[]
   // Jobs its agents finished in the last day, newest first, agents gone since included; left out when none.

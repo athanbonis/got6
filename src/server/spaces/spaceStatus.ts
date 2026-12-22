@@ -2,6 +2,7 @@ import { prKey } from "../../shared/leadPlan.js"
 import { foldOld, markPrStates, type PrState } from "../../shared/autoLinks.js"
 import { linkInfo } from "../../shared/linkKinds.js"
 import type { SpaceLink } from "../../shared/spaceAbout.js"
+import type { SpacePr } from "../../shared/types.js"
 import type { AutoLink } from "../../shared/autoLinks.js"
 import type { EngineSpace } from "../engine/engine.js"
 import type { GhRunner } from "../core/gh.js"
@@ -22,6 +23,8 @@ export interface SpaceStatus {
   idle(): Promise<void>
   // The space's PRs as last looked up, like "#12: open, checks pass"; never asks gh.
   known(space: EngineSpace): string[]
+  // All its PRs for the page, folded ones too, closed ones left out; never asks gh.
+  prs(space: EngineSpace): SpacePr[]
 }
 
 export interface SpaceStatusOptions {
@@ -65,12 +68,12 @@ const AUTH_EXIT = 4
 // agent: the agent the PR belongs to, from its auto link.
 export type PrLink = { key: string; url: string; label: string; done: string | null; agent: { paneId: string; name: string } | null }
 
-export const noSpaceStatus: SpaceStatus = { check: () => undefined, soon: () => undefined, idle: () => Promise.resolve(), known: () => [] }
+export const noSpaceStatus: SpaceStatus = { check: () => undefined, soon: () => undefined, idle: () => Promise.resolve(), known: () => [], prs: () => [] }
 
 // The watch list's PRs first (newest first), then the newest auto PRs (shown, then More), then the owner's; each PR once,
 // so the watch list's agent wins; at most 10. Past the cap the oldest merged or
 // closed PRs drop out first. A merged or closed PR already folded into More is not watched. stateOf: the last look.
-export function prLinksOf(owner: readonly SpaceLink[], shown: readonly AutoLink[], more: readonly AutoLink[] = [], stateOf: (key: string) => PrState | undefined = () => undefined, watched: readonly WatchEntry[] = []): PrLink[] {
+export function prLinksOf(owner: readonly SpaceLink[], shown: readonly AutoLink[], more: readonly AutoLink[] = [], stateOf: (key: string) => PrState | undefined = () => undefined, watched: readonly WatchEntry[] = [], max = MAX_PRS_PER_SPACE): PrLink[] {
   const found: PrLink[] = []
   const auto = [...[...shown].reverse(), ...[...more].reverse().filter((link) => link.doneAt === undefined)]
   const all: { url: string; source: { paneId: string; agentName: string } | null; doneAt: string | undefined }[] = [...[...watched].reverse().map((entry) => ({ url: entry.url, source: entry, doneAt: entry.doneAt })), ...auto.map((link) => ({ url: link.url, source: link.auto, doneAt: link.doneAt })), ...owner.map((link) => ({ url: link.url, source: null, doneAt: undefined }))]
@@ -82,7 +85,14 @@ export function prLinksOf(owner: readonly SpaceLink[], shown: readonly AutoLink[
     const done = doneAt ?? (state === "merged" || state === "closed" ? "" : null)
     found.push({ key: info.key, url, label: info.short, done, agent: source === null ? null : { paneId: source.paneId, name: source.agentName } })
   }
-  return capWatched(found, MAX_PRS_PER_SPACE)
+  return capWatched(found, max)
+}
+
+// How the page shows a PR; null for a closed one.
+export function pagePr(pr: Pick<PrLink, "label" | "url">, seen: PrSnapshot | undefined): SpacePr | null {
+  if (seen?.state === "closed") return null
+  const state = seen === undefined ? "unknown" : seen.state === "merged" ? "merged" : seen.draft ? "draft" : seen.review === "APPROVED" ? "approved" : "review"
+  return { label: pr.label, url: pr.url, ...(seen?.title === undefined ? {} : { title: seen.title }), state }
 }
 
 // The first `max` in order, but open PRs before merged or closed ones, and among those the most recently done first.
@@ -225,6 +235,17 @@ export function createSpaceStatus(options: SpaceStatusOptions): SpaceStatus {
           const view = views.get(pr.url)
           return view === undefined ? [] : [`${pr.label}: ${prWords(view)}`]
         })
+      } catch {
+        return []
+      }
+    },
+    prs(space) {
+      try {
+        const auto = spaceHomes.autoLinks(space)
+        // Those folded into More count too: a project stays "all merged" after a week.
+        const more = auto.more.map(({ doneAt: _done, ...link }) => link)
+        const all = prLinksOf(spaceHomes.about(space).links, auto.shown, more, undefined, options.watch?.of(space.id), Number.POSITIVE_INFINITY)
+        return all.flatMap((pr) => pagePr(pr, snapshots.get(pr.key)) ?? [])
       } catch {
         return []
       }

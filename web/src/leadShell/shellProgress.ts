@@ -1,13 +1,14 @@
 import { isOpenDecision, type Decision } from "../../../src/shared/leadDesk.js"
 import { askingPanes } from "../../../src/shared/agentState.js"
 import { waitingGates } from "../../../src/shared/planGate.js"
-import type { Agent, AgentSteps, PendingPermission, Space } from "../../../src/shared/types.js"
+import { allMerged, asksFinished, isFinished } from "../../../src/shared/projectFinish.js"
+import type { Agent, AgentSteps, PendingPermission, Space, SpacePr } from "../../../src/shared/types.js"
 import { doneRows, followUpRows, queuedRows, spaceRepo, stepRows, waitingRows, type DoneRow, type FollowUpRow, type QueuedRow, type StepRow, type WaitingRow } from "../progressView.js"
 import { agentState, isWorkingState, type SpaceRows } from "../shell/shellSpaceRows.js"
 
 // Project progress in the shell view: one mark per project round the drawing, and the parts a tapped mark opens. Pure.
 
-export type MarkKind = "needs" | "stuck" | "running" | "idle"
+export type MarkKind = "needs" | "stuck" | "running" | "idle" | "unfinished"
 
 export interface LinkOut {
   label: string
@@ -56,6 +57,14 @@ export interface NextPart {
   detail: StepDetail | null
 }
 
+// What an unfinished project (no agent, plan or follow-up) has left.
+export interface Left {
+  prs: SpacePr[]
+  merged: boolean
+  // Show "Finished?" with Finished and Keep; else a small "Mark as finished".
+  ask: boolean
+}
+
 export interface ProjectProgress {
   id: string
   name: string
@@ -81,6 +90,8 @@ export interface ProjectProgress {
   doneToday: DoneRow[]
   // For a project with nothing running: "2 agents, idle".
   quiet: string
+  // Null for a project with an agent, a plan or a follow-up.
+  left: Left | null
 }
 
 export interface ProgressInput {
@@ -221,10 +232,31 @@ function projectOf(space: Space, mine: readonly Agent[], input: ProgressInput, n
     now,
     next,
     quiet: mine.length === 0 ? "No agents" : `${plural(mine.length, "agent", "agents")}, idle`,
+    left: null,
   }
 }
 
-// Every project with an agent, a plan, a follow-up or work done today (not the desk's own), in the Spaces rows' order, then the rest in space order.
+// How an unfinished project's PRs read under its name: "4 PRs to review", "PR in draft", "finished?".
+export function leftShort(left: Left): string {
+  const open = left.prs.filter((pr) => pr.state !== "merged")
+  if (left.ask) return "finished?"
+  if (left.merged) return "all merged"
+  if (open.length === 0) return "no agents"
+  const prs = open.length === 1 ? "PR" : `${open.length} PRs`
+  if (open.every((pr) => pr.state === "review")) return `${prs} to review`
+  if (open.every((pr) => pr.state === "draft")) return `${prs} in draft`
+  if (open.every((pr) => pr.state === "approved")) return `${prs} approved`
+  return `${prs} open`
+}
+
+function unfinished(space: Space, project: ProjectProgress): ProjectProgress {
+  const prs = space.prs ?? []
+  const left = { prs, merged: allMerged(prs), ask: asksFinished(prs, space.finish) }
+  const short = leftShort(left)
+  return { ...project, kind: "unfinished", short, quiet: short, left }
+}
+
+// Every project (not the desk's own) until the owner marks it finished, in the Spaces rows' order, then the rest in space order.
 export function projectProgress(input: ProgressInput): ProjectProgress[] {
   const cards = cardsBySpace(input)
   const askPanes = askingPanes(input.asks, input.decisions)
@@ -234,33 +266,35 @@ export function projectProgress(input: ProgressInput): ProjectProgress[] {
   for (const space of input.spaces) {
     if (space.id === input.deskId || space.leadDesk === true) continue
     const mine = input.agents.filter((agent) => agent.workspaceId === space.id && agent.deskLead !== true && !agent.gone)
-    if (mine.length === 0 && (space.plan?.items.length ?? 0) === 0 && (space.followUps?.length ?? 0) === 0 && doneRows(space, input.now).length === 0) continue
-    out.push(projectOf(space, mine, input, needsBy.get(space.id) ?? false, cards.get(space.id) ?? 0, askPanes))
+    const project = projectOf(space, mine, input, needsBy.get(space.id) ?? false, cards.get(space.id) ?? 0, askPanes)
+    const empty = mine.length === 0 && (space.plan?.items.length ?? 0) === 0 && (space.followUps?.length ?? 0) === 0
+    // A card about it still shows, whatever else it has.
+    if (!empty || project.kind !== "idle") out.push(project)
+    else if (!isFinished(space.prs ?? [], space.finish)) out.push(unfinished(space, project))
   }
   const at = (project: ProjectProgress): number => rank.get(project.id) ?? Number.MAX_SAFE_INTEGER
   return out.map((project, index) => ({ project, index })).sort((a, b) => at(a.project) - at(b.project) || a.index - b.index).map(({ project }) => project)
 }
 
-// Marks round the drawing at most; past it the idle ones fold into one mark, then the least urgent.
+// Marks round the drawing at most; past it the least urgent fold into one more mark.
 export const MAX_MARKS = 6
-const URGENCY: Record<MarkKind, number> = { needs: 0, stuck: 1, running: 2, idle: 3 }
+export const MAX_MARKS_WIDE = 10
+const URGENCY: Record<MarkKind, number> = { needs: 0, stuck: 1, running: 2, idle: 3, unfinished: 4 }
 
 export interface Marks {
   shown: ProjectProgress[]
   // Behind the one "+N" mark; empty when nothing folds.
   folded: ProjectProgress[]
-  // "+3 idle", or "+4 more" when a busy one folds too; null when nothing folds.
+  // "+5 unfinished", "+3 idle", or "+4 more" when they differ; null when nothing folds.
   foldLabel: string | null
 }
 
 export function foldMarks(projects: readonly ProjectProgress[], max = MAX_MARKS): Marks {
   const byUrgency = projects.map((project, index) => ({ project, index })).sort((a, b) => URGENCY[a.project.kind] - URGENCY[b.project.kind] || a.index - b.index).map(({ project }) => project)
   if (projects.length <= max) return { shown: byUrgency, folded: [], foldLabel: null }
-  const loud = byUrgency.filter((project) => project.kind !== "idle")
-  const shown = loud.slice(0, max - 1)
-  const folded = byUrgency.filter((project) => !shown.includes(project))
-  const allIdle = folded.every((project) => project.kind === "idle")
-  return { shown, folded, foldLabel: `+${folded.length} ${allIdle ? "idle" : "more"}` }
+  const folded = byUrgency.slice(max)
+  const all = (kind: MarkKind): boolean => folded.every((project) => project.kind === kind)
+  return { shown: byUrgency.slice(0, max), folded, foldLabel: `+${folded.length} ${all("unfinished") ? "unfinished" : all("idle") ? "idle" : "more"}` }
 }
 
 // A tap on a mark: a project that waits on the owner with a card goes straight to that card, and a second tap on it
@@ -274,17 +308,62 @@ export function markTap(project: Pick<ProjectProgress, "id" | "kind" | "cards">,
 // Upper left, upper right, lower right, middle left, lower left, middle right: degrees round the drawing.
 const SLOTS = [-140, -40, 40, 180, 140, 0]
 
-export function markPlace(index: number, spot: Spot): { x: number; y: number; left: boolean } {
+// More than six marks: rows down both sides, the most urgent on top, each row following the drawing's edge.
+const ROW = 46
+// The words are about 32 px tall: their nearest edge stays outside the ring.
+const HALF_WORDS = 16
+
+function rowPlace(index: number, count: number, spot: Spot): { x: number; y: number; left: boolean } {
+  const rows = Math.ceil(count / 2)
+  const ring = spot.r * 1.22
+  const pitch = Math.max(ROW, (1.7 * ring) / (rows - 1))
+  const dy = (Math.floor(index / 2) - (rows - 1) / 2) * pitch
+  const near = Math.max(0, Math.abs(dy) - HALF_WORDS)
+  const x = Math.max(ring * 0.35, Math.sqrt(Math.max(0, ring * ring - near * near)))
+  const left = index % 2 === 0
+  return { x: spot.cx + (left ? -x : x), y: spot.cy + dy, left }
+}
+
+export function markPlace(index: number, spot: Spot, count = 0): { x: number; y: number; left: boolean } {
+  if (count > SLOTS.length) return rowPlace(index, count, spot)
   const angle = ((SLOTS[index % SLOTS.length] ?? 0) * Math.PI) / 180
   const r = spot.r * 1.22
   return { x: spot.cx + r * Math.cos(angle), y: spot.cy + r * Math.sin(angle), left: Math.cos(angle) < 0 }
 }
 
+// How far a mark drifts from its place, px each way. What needs the owner, and what is stuck, stays still.
+const DRIFT: Record<MarkKind, number> = { needs: 0, stuck: 0, running: 6, idle: 2, unfinished: 2 }
+
+export interface Drift {
+  px: number
+  // Seconds for one pass, sideways and up-down, and how far in each starts.
+  x: number
+  y: number
+  fromX: number
+  fromY: number
+}
+
+// Null: the mark stays still. Each place has its own two periods, so no two marks move together.
+export function markDrift(kind: MarkKind, index: number): Drift | null {
+  const px = DRIFT[kind]
+  if (px === 0) return null
+  const tenth = (n: number): number => Math.round(n * 10) / 10
+  return { px, x: tenth(7 + ((index * 2.3) % 5.9)), y: tenth(8.3 + ((index * 3.1) % 4.7)), fromX: tenth((index * 3.7) % 11), fromY: tenth(((index * 5.3) % 13) + 2) }
+}
+
 // The panel's header line: "Plan: 2 of 5 done", or "No plan · 1 agent".
 export function panelMeta(project: ProjectProgress): string {
+  if (project.left !== null) return leftMeta(project.left)
   if (project.hasPlan) return `Plan · ${project.done.length} of ${project.total} done`
   const agents = project.now.length
   return agents === 0 ? "No plan" : `No plan · ${plural(agents, "agent", "agents")}`
+}
+
+// "2 PRs open", "3 of 3 PRs merged", "No open PRs".
+function leftMeta({ prs, merged }: Left): string {
+  if (merged) return `${prs.length} of ${prs.length} PRs merged`
+  const open = prs.filter((pr) => pr.state !== "merged").length
+  return open === 0 ? "No open PRs" : `${plural(open, "PR", "PRs")} open`
 }
 
 // The folded done steps as one line: "2 of 5 done · last: Move refunds"; null with none done.

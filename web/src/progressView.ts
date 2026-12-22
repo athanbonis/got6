@@ -219,5 +219,11 @@ export function planErrorText(code: string): string {
   return "Could not do that."
 }
 
+export function finishErrorText(code: string): string {
+  if (code === "at_work") return "Something started here just now, so it is not marked finished."
+  if (code === "network") return "No answer from Got6."
+  return "Could not save that."
+}
+
 // What "Ask why" puts in the box to the lead.
 export const whyText = (step: string): string => `Why ${step}?`

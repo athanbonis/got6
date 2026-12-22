@@ -7,7 +7,7 @@ import type { LeadDeskView } from "../../shared/leadDesk.js"
 import type { UpdateView } from "../../shared/update.js"
 import type { SpacePlan } from "../../shared/leadPlan.js"
 import { followUpLine, type FollowUp } from "../../shared/followUp.js"
-import type { AccountUsage, Agent, AgentHandover, AgentQueued, AgentSteps, PendingFollowUp, QueuedPreview, Reaction } from "../../shared/types.js"
+import type { AccountUsage, Agent, AgentHandover, AgentQueued, AgentSteps, PendingFollowUp, QueuedPreview, Reaction, SpacePr } from "../../shared/types.js"
 import type { AgentFolders } from "../engine/agentFolders.js"
 import type { AgentPrs } from "../prs/agentPrs.js"
 import type { AgentSettings } from "../engine/agentSettings.js"
@@ -71,6 +71,8 @@ export interface StateRouteDeps {
   leadDesk?: { view: () => LeadDeskView; deskId: () => string | null; queuedFor?: (paneId: string) => { text: string; at: string; sessionId: string | null } | null; queuedAll?: (paneId: string) => { text: string; at: string; sessionId: string | null }[] }
   // The lead's plans today, by space id.
   plans?: () => Record<string, SpacePlan>
+  // A space's PRs as last looked up.
+  prsOf?: (space: { id: string; label: string }) => SpacePr[]
   // The scheduler's follow-ups.
   followUps?: () => readonly FollowUp[]
   // The heavy command a pane waits to run, if any.
@@ -173,9 +175,11 @@ export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps):
     const plans = deps.plans?.() ?? {}
     const waiting = pendingFollowUps(deps.followUps?.() ?? [])
     const finished = finishedJobs(store.all(), store.notes(), desk.agents, Date.now())
+    const staffed = new Set(desk.agents.filter((agent) => !agent.gone).map((agent) => agent.workspaceId))
     desk.spaces = desk.spaces.map((space) => {
       const jobs = space.leadDesk === true ? undefined : finished.get(space.id)
-      return { ...withPlanAndFollowUps(space, plans[space.id], waiting.get(space.id)), ...(jobs === undefined ? {} : { finished: jobs }) }
+      const prs = space.leadDesk === true || staffed.has(space.id) ? [] : (deps.prsOf?.(space) ?? [])
+      return { ...withPlanAndFollowUps(space, plans[space.id], waiting.get(space.id)), ...(prs.length === 0 ? {} : { prs }), ...(jobs === undefined ? {} : { finished: jobs }) }
     })
     const handoverOf = deps.handoverOf
     const withHandovers = handoverOf ? desk.agents.map((agent) => withHandover(agent, handoverOf(agent.paneId))) : desk.agents

@@ -16,6 +16,8 @@ export interface ReviewInfo {
 }
 // Counts only, never bodies.
 export interface PrSnapshot {
+  // For the page only; never told to an agent. Absent when not known.
+  title?: string
   state: PrState
   draft: boolean
   merge: string

@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
-import { planAction } from "../leadDeskApi.js"
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import type { SpacePr } from "../../../src/shared/types.js"
+import { planAction, saveFinish } from "../leadDeskApi.js"
 import { deckIdOfKey } from "../deckCards.js"
 import { checklistOf, grewNote } from "../progress.js"
-import { linkParts, planErrorText, whyText } from "../progressView.js"
-import { doneLine, foldMarks, markPlace, markTap, panelMeta, type LinkOut, type MarkKind, type NowPart, type ProjectProgress, type Spot, type StepDetail } from "./shellProgress.js"
+import { finishErrorText, linkParts, planErrorText, whyText } from "../progressView.js"
+import { doneLine, foldMarks, markDrift, markPlace, markTap, panelMeta, type Drift, type Left, type LinkOut, type MarkKind, type NowPart, type ProjectProgress, type Spot, type StepDetail } from "./shellProgress.js"
 import "./shellProgress.css"
 
 // Project progress in the shell view: marks round the drawing, and a tapped project's parts in the cards' place.
@@ -23,7 +24,7 @@ function Glyph({ kind }: { kind: MarkKind }) {
 // What the panel can do on a plan step that waits on the owner.
 export interface StepActions {
   disabled: boolean
-  // The plan changed on the server: load it again.
+  // The plan or the project changed on the server: load it again.
   onChanged: () => void
   // "Ask why": the words go in the box to the lead.
   onAskLead: (text: string) => void
@@ -143,6 +144,72 @@ function Checklist({ part }: { part: NowPart }) {
   )
 }
 
+const PR_WORDS: Record<SpacePr["state"], string> = { review: "to review", approved: "approved", draft: "draft", merged: "merged", unknown: "not checked yet" }
+
+// What an unfinished project has left, or "Finished?" once everything is merged. Finished only takes the mark off.
+function LeftParts({ spaceId, left, actions }: { spaceId: string; left: Left; actions: StepActions }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const say = async (said: "finished" | "keep"): Promise<void> => {
+    setBusy(true)
+    setError(null)
+    const result = await saveFinish(spaceId, { said, seen: left.prs.map((pr) => pr.url) })
+    if (!result.ok) setError(finishErrorText(result.error))
+    setBusy(false)
+    actions.onChanged()
+  }
+  const off = actions.disabled || busy
+  // Once all are merged the list says so; before that only what is left.
+  const rows = left.merged ? left.prs : left.prs.filter((pr) => pr.state !== "merged")
+  return (
+    <>
+      {left.ask && (
+        <div className="sp-ask-end">
+          <p>
+            <b>Finished?</b> Everything here is merged.
+          </p>
+          <div className="sp-gate">
+            <button type="button" className="sp-go" disabled={off} onClick={() => void say("finished")}>
+              Finished
+            </button>
+            <button type="button" className="sp-pan-open" disabled={off} onClick={() => void say("keep")}>
+              Keep
+            </button>
+          </div>
+        </div>
+      )}
+      {rows.length > 0 && (
+        <>
+          <h4>{left.merged ? "Merged" : "Open PRs"}</h4>
+          <ul className="sp-lines">
+            {rows.map((pr) => (
+              <li key={pr.url}>
+                <span className="sp-line-t">
+                  <a href={pr.url} target="_blank" rel="noreferrer">
+                    {pr.label}
+                  </a>
+                  {pr.title !== undefined && ` ${pr.title}`}
+                </span>
+                <span className="sp-tag">{PR_WORDS[pr.state]}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {!left.ask && (
+        <button type="button" className="sp-ck-more sp-end" disabled={off} onClick={() => void say("finished")}>
+          Mark as finished
+        </button>
+      )}
+      {error !== null && (
+        <p className="sp-part-err" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  )
+}
+
 // Which steps the owner tapped open.
 interface Taps {
   has: (key: string) => boolean
@@ -217,6 +284,7 @@ function Parts({ project, onOpen, onCard, onClose, actions }: { project: Project
         </button>
       </header>
       <div className="sp-pan-body">
+        {project.left !== null && <LeftParts spaceId={project.id} left={project.left} actions={actions} />}
         {done !== null && (
           <button type="button" className="sp-pan-done" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>
             <span aria-hidden="true">✓</span> {showDone ? `${project.done.length} of ${project.total} done` : done}
@@ -295,7 +363,7 @@ function Parts({ project, onOpen, onCard, onClose, actions }: { project: Project
             </ul>
           </>
         )}
-        {project.now.length === 0 && later === 0 && project.waiting.length === 0 && <p className="sp-empty">Nothing running · {project.quiet}</p>}
+        {project.now.length === 0 && later === 0 && project.waiting.length === 0 && project.left === null && <p className="sp-empty">Nothing running · {project.quiet}</p>}
         {project.doneToday.length > 0 && (
           <>
             <button type="button" className="sp-pan-done sp-today" aria-expanded={showToday} onClick={() => setTodayTap(!showToday)}>
@@ -325,9 +393,9 @@ function Folded({ label, projects, onTap, onClose }: { label: string; projects: 
   return (
     <>
       <header className="sp-pan-head">
-        <Glyph kind="idle" />
+        <Glyph kind={projects[0]?.kind ?? "idle"} />
         <b>{label.replace(/^\+/, "")}</b>
-        <span className="sp-pan-meta">{projects.every((project) => project.kind === "idle") ? "Nothing running" : ""}</span>
+        <span className="sp-pan-meta">{projects.every((project) => project.kind === "idle" || project.kind === "unfinished") ? "Nothing running" : ""}</span>
         <button type="button" className="sp-x" aria-label="Close" onClick={onClose}>
           ×
         </button>
@@ -346,9 +414,14 @@ function Folded({ label, projects, onTap, onClose }: { label: string; projects: 
   )
 }
 
+// The words and the glyph drift inside the button, so its tap area stays put.
+const driftStyle = (drift: Drift): CSSProperties => ({ "--d": `${drift.px}px`, "--dx-s": `${drift.x}s`, "--dy-s": `${drift.y}s`, "--dx-from": `-${drift.fromX}s`, "--dy-from": `-${drift.fromY}s` }) as CSSProperties
+
 interface Props {
   projects: readonly ProjectProgress[]
   spot: Spot
+  // Marks shown before the rest fold.
+  max: number
   picked: string | null
   // The panel's tallest.
   maxH: number
@@ -361,8 +434,8 @@ interface Props {
   actions: StepActions
 }
 
-export function ShellProgress({ projects, spot, picked, maxH, onPick, onHeight, onOpen, onCard, actions }: Props) {
-  const marks = foldMarks(projects)
+export function ShellProgress({ projects, spot, max, picked, maxH, onPick, onHeight, onOpen, onCard, actions }: Props) {
+  const marks = foldMarks(projects, max)
   const project = picked === null || picked === FOLD_ID ? undefined : projects.find((one) => one.id === picked)
   const open = project !== undefined || (picked === FOLD_ID && marks.foldLabel !== null)
   const panel = useRef<HTMLElement>(null)
@@ -395,23 +468,28 @@ export function ShellProgress({ projects, spot, picked, maxH, onPick, onHeight, 
   }
   const items = [
     ...marks.shown.map((one) => ({ id: one.id, name: one.name, kind: one.kind, short: one.short, tap: () => tap(one) })),
-    ...(marks.foldLabel === null ? [] : [{ id: FOLD_ID, name: marks.foldLabel, kind: "idle" as const, short: "tap to list", tap: () => {
+    ...(marks.foldLabel === null ? [] : [{ id: FOLD_ID, name: marks.foldLabel, kind: marks.folded[0]?.kind ?? ("idle" as const), short: "tap to list", tap: () => {
       jumped.current = null
       onPick(picked === FOLD_ID ? null : FOLD_ID)
     } }]),
   ]
   return (
     <>
-      <ul className="sp-orbit" aria-label="Projects">
+      <ul className="sp-orbit" data-paused={open ? "1" : undefined} aria-label="Projects">
         {items.map((mark, index) => {
-          const at = markPlace(index, spot)
+          const at = markPlace(index, spot, items.length)
+          const drift = markDrift(mark.kind, index)
           return (
             <li key={mark.id} className={`sp-${mark.kind}${at.left ? " left" : ""}${picked === mark.id ? " picked" : ""}${mark.id === FOLD_ID ? " fold" : ""}`} style={{ left: at.x, top: at.y }}>
-              <button type="button" aria-label={`${mark.name}: ${mark.short}`} aria-expanded={mark.kind === "needs" ? undefined : picked === mark.id} onClick={mark.tap}>
-                <Glyph kind={mark.kind} />
-                <span className="sp-o-text">
-                  <b>{mark.name}</b>
-                  <span>{mark.short}</span>
+              <button type="button" aria-label={`${mark.name}: ${mark.short}`} aria-expanded={mark.kind === "needs" && mark.id !== FOLD_ID ? undefined : picked === mark.id} onClick={mark.tap}>
+                <span className="sp-dx" data-drift={drift === null ? undefined : "1"} style={drift === null ? undefined : driftStyle(drift)}>
+                  <span className="sp-dy">
+                    <Glyph kind={mark.kind} />
+                    <span className="sp-o-text">
+                      <b>{mark.name}</b>
+                      <span>{mark.short}</span>
+                    </span>
+                  </span>
                 </span>
               </button>
             </li>
