@@ -15,6 +15,7 @@ import { buildState, hibernatedTotal } from "./appState.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 
 type SnapshotAgent = EngineSnapshot["agents"][number]
+import { finishedJobs } from "../messages/finishedJobs.js"
 import { MAX_PAGE_SIZE, messagePage, PAGE_SIZE, readCutoff } from "../messages/messageWindow.js"
 import type { PermissionRequests } from "../permissions/permissions.js"
 import type { Profile } from "../settings/profile.js"
@@ -175,7 +176,11 @@ export function registerStateRoutes(app: FastifyInstance, deps: StateRouteDeps):
     const desk = lead ? withLeadDesk(spaces, withRepos, lead, deps.leadDesk?.deskId() ?? null) : { spaces, agents: withRepos }
     const plans = deps.plans?.() ?? {}
     const waiting = pendingFollowUps(deps.followUps?.() ?? [])
-    desk.spaces = desk.spaces.map((space) => withPlanAndFollowUps(space, plans[space.id], waiting.get(space.id)))
+    const finished = finishedJobs(store.all(), store.notes(), desk.agents, Date.now())
+    desk.spaces = desk.spaces.map((space) => {
+      const jobs = space.leadDesk === true ? undefined : finished.get(space.id)
+      return { ...withPlanAndFollowUps(space, plans[space.id], waiting.get(space.id)), ...(jobs === undefined ? {} : { finished: jobs }) }
+    })
     const handoverOf = deps.handoverOf
     const withHandovers = handoverOf ? desk.agents.map((agent) => withHandover(agent, handoverOf(agent.paneId))) : desk.agents
     const queuedFor = deps.leadDesk?.queuedFor

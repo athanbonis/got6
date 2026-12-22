@@ -185,6 +185,23 @@ function seedMessages(now: number, transcriptPath: string): Message[] {
   ]
 }
 
+// --done-today: work finished today by agents ended since, in docs-site and in a project with no agents left (search).
+const ENDED_SPACE = { id: "w5", label: "search" }
+
+function endedWork(now: number): Message[] {
+  const job = (workspaceId: string, paneId: string, agentName: string, minutesAgo: number, task: string, text: string): Message[] => {
+    const from = (minutes: number) => ({ id: randomUUID(), workspaceId, paneId, agentName, agentType: "claude", at: new Date(now - minutes * MINUTE_MS).toISOString() })
+    return [{ ...from(minutesAgo + 12), kind: "prompt", text: task, queued: false }, { ...from(minutesAgo), kind: "reply", transcriptPath: "", text }]
+  }
+  return [
+    ...job("w4", "w4:e1", "link-checker", 95, "Fix the dead links.", "**Fixed 14 dead links** in the guides. Two pages had moved."),
+    ...job("w4", "w4:e2", "search-index", 48, "Index the changelog.", "The search box now finds changelog entries, and results open at the right heading instead of the top of the page."),
+    ...job("w4", "w4:e2", "search-index", 25, "Is the build still fast?", "The build takes 21 s, 2 s more than before."),
+    ...job("w5", "w5:e1", "ranking", 70, "Rank exact matches first.", "Exact matches now rank first. All 48 search tests pass."),
+    ...job("w5", "w5:e2", "typo-help", 33, "Handle small typos.", "Done.\nOne-letter typos now find the right page."),
+  ]
+}
+
 // Scheduled in the sidebar: two recurring jobs and one thing a helper left running (a follow-up waiting on db-migrator).
 function demoSchedule(now: number): ScheduleData {
   const job = (id: string, name: string, message: string, cron: string): Job => ({
@@ -603,6 +620,8 @@ async function run(): Promise<void> {
   const transcriptPath = path.join(dir, "demo-session.jsonl")
   await writeFile(transcriptPath, seedTranscript(), "utf8")
   const snapshot = engineDown ? null : demoSnapshot()
+  const ended = process.argv.includes("--done-today")
+  if (ended) snapshot?.spaces.push(ENDED_SPACE)
   const pages = await demoPages(dir, Date.now())
   // ui-polish works inside the pages folder, so its page links are allowed previews.
   const polish = snapshot?.agents.find((agent) => agent.paneId === "w3:p1")
@@ -612,7 +631,7 @@ async function run(): Promise<void> {
   const artifactStore = createMemoryArtifactStore()
   const artifacts = await seedArtifacts(artifactStore, desk?.leadDesk ?? null)
   const polishSays = (minutesAgo: number, text: string): Message => ({ id: randomUUID(), workspaceId: "w3", paneId: "w3:p1", agentName: "ui-polish", agentType: "claude", at: new Date(Date.now() - minutesAgo * MINUTE_MS).toISOString(), kind: "reply", transcriptPath: "", text })
-  const messages = [...seedMessages(Date.now(), transcriptPath), polishSays(8, `Usage report:\n\n${pages.held}`), polishSays(4, `Compare view, passes the check:\n\n${pages.passed}`), polishSays(3.5, cachedShots(pages.folder)), ...artifacts.map((entry, index) => polishSays(3 - index * 0.1, `${entry.type[0].toUpperCase()}${entry.type.slice(1)}:\n\n${artifactLine(entry.id)}`)), ...(desk?.messages ?? [])]
+  const messages = [...seedMessages(Date.now(), transcriptPath), polishSays(8, `Usage report:\n\n${pages.held}`), polishSays(4, `Compare view, passes the check:\n\n${pages.passed}`), polishSays(3.5, cachedShots(pages.folder)), ...artifacts.map((entry, index) => polishSays(3 - index * 0.1, `${entry.type[0].toUpperCase()}${entry.type.slice(1)}:\n\n${artifactLine(entry.id)}`)), ...(desk?.messages ?? []), ...(ended ? endedWork(Date.now()) : [])]
   await writeFile(path.join(dir, "messages.jsonl"), messages.map((message) => `${JSON.stringify(message)}\n`).join(""), "utf8")
   await writeFile(path.join(dir, "managed.json"), JSON.stringify([...new Set(messages.map((message) => message.paneId))]), "utf8")
 

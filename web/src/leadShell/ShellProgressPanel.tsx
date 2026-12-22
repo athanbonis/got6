@@ -188,7 +188,9 @@ function Part({ part, project, onCard, actions, taps }: { part: NowPart; project
 
 function Parts({ project, onOpen, onCard, onClose, actions }: { project: ProjectProgress; onOpen: (id: string) => void; onCard: (spaceId: string, cardId?: string | null) => void; onClose: () => void; actions: StepActions }) {
   const [showDone, setShowDone] = useState(false)
-  const [showToday, setShowToday] = useState(false)
+  // Open by itself when nothing runs, until the owner taps it.
+  const [todayTap, setTodayTap] = useState<boolean | null>(null)
+  const showToday = todayTap ?? project.now.length === 0
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
   const taps: Taps = {
     has: (key) => opened.has(key),
@@ -296,7 +298,7 @@ function Parts({ project, onOpen, onCard, onClose, actions }: { project: Project
         {project.now.length === 0 && later === 0 && project.waiting.length === 0 && <p className="sp-empty">Nothing running · {project.quiet}</p>}
         {project.doneToday.length > 0 && (
           <>
-            <button type="button" className="sp-pan-done sp-today" aria-expanded={showToday} onClick={() => setShowToday(!showToday)}>
+            <button type="button" className="sp-pan-done sp-today" aria-expanded={showToday} onClick={() => setTodayTap(!showToday)}>
               <span aria-hidden="true">✓</span> Done today · {project.doneToday.length}
             </button>
             {showToday && (
@@ -306,6 +308,7 @@ function Parts({ project, onOpen, onCard, onClose, actions }: { project: Project
                     <span className="sp-time">{row.time}</span>
                     <span className="sp-line-t">
                       <Linked text={row.text} repo={project.repo} />
+                      <span className="sp-who"> · {row.who}</span>
                     </span>
                   </li>
                 ))}

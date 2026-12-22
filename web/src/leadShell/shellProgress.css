@@ -459,6 +459,10 @@ button.sp-tap {
   font-variant-numeric: tabular-nums;
 }
 
+.sp-who {
+  color: var(--muted);
+}
+
 .sp-lines li:has(> .sp-time) {
   align-items: baseline;
 }

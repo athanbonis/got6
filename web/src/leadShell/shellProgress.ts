@@ -1,6 +1,5 @@
 import { isOpenDecision, type Decision } from "../../../src/shared/leadDesk.js"
-import type { Agent, AgentSteps, Message, PendingPermission, Space } from "../../../src/shared/types.js"
-import { jobGroups } from "../progress.js"
+import type { Agent, AgentSteps, PendingPermission, Space } from "../../../src/shared/types.js"
 import { doneRows, followUpRows, queuedRows, spaceRepo, stepRows, waitingRows, type DoneRow, type FollowUpRow, type QueuedRow, type StepRow, type WaitingRow } from "../progressView.js"
 import { agentState, isWorkingState, type SpaceRows } from "../shell/shellSpaceRows.js"
 
@@ -76,7 +75,7 @@ export interface ProjectProgress {
   followUps: FollowUpRow[]
   // Asks and open cards that wait on the owner here.
   waiting: WaitingRow[]
-  // Its agents' jobs finished today, newest first.
+  // Jobs finished here today, newest first, by agents gone since too.
   doneToday: DoneRow[]
   // For a project with nothing running: "2 agents, idle".
   quiet: string
@@ -89,7 +88,6 @@ export interface ProgressInput {
   asks: readonly PendingPermission[]
   decisions: readonly Decision[]
   deskId: string | null
-  messages: readonly Message[]
   now: number
 }
 
@@ -210,7 +208,7 @@ function projectOf(space: Space, mine: readonly Agent[], input: ProgressInput, n
     queued: queuedRows(mine),
     followUps: followUpRows(space.followUps),
     waiting: waitingRows({ spaceId: space.id, agents: mine, asks: input.asks, decisions: input.decisions }),
-    doneToday: doneRows(jobGroups(mine, input.messages, {}, input.now)),
+    doneToday: doneRows(space, input.now),
     hasPlan: rows.length > 0,
     done,
     total: rows.filter((row) => row.state !== "skipped").length,
@@ -220,7 +218,7 @@ function projectOf(space: Space, mine: readonly Agent[], input: ProgressInput, n
   }
 }
 
-// Every project with an agent, a plan or a follow-up (not the desk's own), in the Spaces rows' order, then the rest in space order.
+// Every project with an agent, a plan, a follow-up or work done today (not the desk's own), in the Spaces rows' order, then the rest in space order.
 export function projectProgress(input: ProgressInput): ProjectProgress[] {
   const cards = cardsBySpace(input)
   const askPanes = new Set(input.asks.map((ask) => ask.paneId))
@@ -232,7 +230,7 @@ export function projectProgress(input: ProgressInput): ProjectProgress[] {
   for (const space of input.spaces) {
     if (space.id === input.deskId || space.leadDesk === true) continue
     const mine = input.agents.filter((agent) => agent.workspaceId === space.id && agent.deskLead !== true && !agent.gone)
-    if (mine.length === 0 && (space.plan?.items.length ?? 0) === 0 && (space.followUps?.length ?? 0) === 0) continue
+    if (mine.length === 0 && (space.plan?.items.length ?? 0) === 0 && (space.followUps?.length ?? 0) === 0 && doneRows(space, input.now).length === 0) continue
     out.push(projectOf(space, mine, input, needsBy.get(space.id) ?? false, cards.get(space.id) ?? 0, askPanes))
   }
   const at = (project: ProjectProgress): number => rank.get(project.id) ?? Number.MAX_SAFE_INTEGER

@@ -30,6 +30,17 @@ export interface PendingFollowUp {
   held?: boolean
 }
 
+// A job an agent finished: the time and first words of its last reply. The agent may be gone.
+export interface FinishedJob {
+  // The reply's id.
+  id: string
+  paneId: string
+  name: string
+  at: string
+  // The reply's first lines, markdown and all; "" when it says nothing but its digest.
+  said: string
+}
+
 export interface Space {
   id: string
   label: string
@@ -59,6 +70,8 @@ export interface Space {
   plan?: SpacePlan
   // Follow-ups waiting that involve this space ("after X: send Y"); left out when none.
   followUps?: PendingFollowUp[]
+  // Jobs its agents finished in the last day, newest first, agents gone since included; left out when none.
+  finished?: FinishedJob[]
   // A plain-folder space's attached repos (Spaces as folders); left out when none.
   attachedRepos?: { id: string; name: string; path: string; github?: string }[]
   // org/repo being cloned for this space now (the lead's attach_repo); left out when none.

@@ -1,11 +1,11 @@
-import { MAX_NOTEBOOK_LENGTH, NOTEBOOK_HEADINGS, NOTEBOOK_LIMIT_TEXT } from "../../shared/notebook.js"
+import { MAX_NOTEBOOK_LENGTH, NOTEBOOK_ASK, NOTEBOOK_HEADINGS, NOTEBOOK_LIMIT_TEXT, TAKEOVER_LINE } from "../../shared/notebook.js"
 import type { Message } from "../../shared/types.js"
 import { SAVE_NOTEBOOK_TOOL } from "../engine/toolNames.js"
 import { fitNotebook, hasNotebookHeading } from "./notebookFit.js"
 
 // Pure text for the handover to a fresh session: the ask, the notebook check and the new session's first message.
 
-export const NOTEBOOK_ASK = `Your session ends after this. Update your notebook so a fresh you can carry on. Reply with the notebook only, in markdown, under these headings: ${NOTEBOOK_HEADINGS}. ${NOTEBOOK_LIMIT_TEXT}`
+export { NOTEBOOK_ASK, TAKEOVER_LINE }
 
 // The ask, with where the space's decisions are.
 export function notebookAsk(decisionsFile: string | null): string {
@@ -30,8 +30,6 @@ export function savedBeforeCompactNoteText(name: string): string {
 export function unsavedCompactNoteText(name: string, asked: boolean): string {
   return `${name} compacted its context before it saved a notebook. ${asked ? "Got6 asked it to save one now." : "Got6 will ask for one with its next message."}`
 }
-
-export const TAKEOVER_LINE = "You are taking over from your earlier session. Continue from these notes; ask me if something is unclear."
 
 // A reply wrapped whole in one code fence is the text inside it.
 function unfenced(text: string): string {

@@ -1,8 +1,8 @@
 import { questionOf, isOpenDecision, type Decision } from "../../src/shared/leadDesk.js"
 import { planPrUrl, type PlanState, type SpacePlan } from "../../src/shared/leadPlan.js"
-import type { Agent, PendingFollowUp, PendingPermission, Space } from "../../src/shared/types.js"
+import type { Agent, FinishedJob, PendingFollowUp, PendingPermission, Space } from "../../src/shared/types.js"
 import { formatClock } from "./format.js"
-import { minutesText, stepLabel, type JobGroups, type ProgressJob } from "./progress.js"
+import { toPlainText } from "./richText.js"
 
 // The lead's plan as rows, its one-line summary and the plan actions' texts; what is queued, what waits for the owner
 // and what is done today. Pure, so the components only draw it.
@@ -166,22 +166,50 @@ export interface DoneRow {
   key: string
   // "14:20"
   time: string
+  // What was done, or "finished" when the agent never said.
   text: string
+  who: string
 }
 
 export const clock = (at: number): string => formatClock(new Date(at).toISOString())
 
-function doneText(job: ProgressJob): string {
-  const took = job.startedAt === null || job.finishedAt === null ? null : minutesText(job.finishedAt - job.startedAt)
-  return [`${job.name} finished`, job.steps ? (job.steps.done >= job.steps.total ? `${job.steps.total} steps` : stepLabel(job.steps)) : null, took].filter((part) => part !== null).join(" · ")
+const MAX_DONE_TEXT = 90
+// A first sentence shorter than this ("Done.") says too little alone.
+const MIN_DONE_TEXT = 16
+
+// The reply's first sentence as one short plain line; "" when it has no words.
+export function doneText(said: string): string {
+  const [first = "", ...more] = toPlainText(said)
+    .split("\n")
+    .map((part) => part.replace(/^[•\s]+/, "").replace(/\s+/g, " ").trim())
+    .filter((part) => part !== "")
+  // "# Done" on its own line leads into the next one.
+  const line = first.length >= MIN_DONE_TEXT || more.length === 0 ? first : `${first}${/[.!?:]$/.test(first) ? "" : ":"} ${more.join(" ")}`
+  let end = line.length
+  for (const stop of line.matchAll(/[.!?](?=\s)/g)) {
+    if (stop.index + 1 < MIN_DONE_TEXT) continue
+    end = stop.index
+    break
+  }
+  const sentence = line.slice(0, end).replace(/[.:]$/, "")
+  if (sentence.length <= MAX_DONE_TEXT) return sentence
+  const cut = sentence.slice(0, MAX_DONE_TEXT - 1)
+  const space = cut.lastIndexOf(" ")
+  return `${(space > MAX_DONE_TEXT / 2 ? cut.slice(0, space) : cut).trimEnd()}…`
 }
 
-// Finished jobs today, newest first.
-export function doneRows(groups: Pick<JobGroups, "recent" | "today">): DoneRow[] {
-  return [...groups.recent, ...groups.today]
-    .filter((job) => job.finishedAt !== null)
-    .sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))
-    .map((job) => ({ key: job.paneId, time: clock(job.finishedAt ?? 0), text: doneText(job) }))
+// The space's jobs finished on this device's today, newest first. A done plan step names the job that ticked it: its
+// agent's first one after the step began.
+export function doneRows(space: Pick<Space, "finished" | "plan">, now: number): DoneRow[] {
+  const today = new Date(now).toDateString()
+  const jobs = (space.finished ?? []).filter((job) => new Date(job.at).toDateString() === today)
+  const steps = new Map<string, string>()
+  for (const item of space.plan?.items ?? []) {
+    if (item.state !== "done" || item.agent === undefined) continue
+    const job = jobs.findLast((one: FinishedJob) => one.paneId === item.agent && one.at >= item.at)
+    if (job !== undefined && !steps.has(job.id)) steps.set(job.id, item.text)
+  }
+  return jobs.map((job) => ({ key: job.id, time: clock(Date.parse(job.at)), text: steps.get(job.id) ?? (doneText(job.said) || "finished"), who: job.name }))
 }
 
 // What a refused plan action says; the plan is shown again from the server anyway.

@@ -1,8 +1,7 @@
 import { expect, test } from "vitest"
 import type { Decision } from "../../src/shared/leadDesk.js"
-import type { Agent, PendingPermission } from "../../src/shared/types.js"
-import type { ProgressJob } from "../../web/src/progress.js"
-import { clock, doneRows, followUpRows, linkParts, planErrorText, planSummary, queuedRows, spaceRepo, stepRows, waitingRows, whyText, withoutWho } from "../../web/src/progressView.js"
+import type { Agent, FinishedJob, PendingPermission } from "../../src/shared/types.js"
+import { clock, doneRows, doneText, followUpRows, linkParts, planErrorText, planSummary, queuedRows, spaceRepo, stepRows, waitingRows, whyText, withoutWho } from "../../web/src/progressView.js"
 
 type Item = { text: string; state: "open" | "done" | "failed" | "skipped"; at: string; [more: string]: unknown }
 const plan = (states: Item["state"][], pr = false) => ({
@@ -89,13 +88,35 @@ test("waitingRows: this space's open cards and asks, oldest first, Review for ac
   expect(rows.map((r) => [r.key, r.kind, r.action])).toEqual([["ask-p", "ask", "Review"], ["card-c", "card", "Answer"], ["card-d", "card", "Review"]])
 })
 
-test("doneRows: finished jobs newest first with a clock time", () => {
-  const job = (paneId: string, finishedAt: number): ProgressJob => ({ paneId, workspaceId: "s1", name: paneId, kind: "Claude", state: "done", startedAt: finishedAt - 41 * 60_000, helperWorking: false, finishedAt, steps: { done: 6, total: 6 }, helpers: [] })
-  const a = new Date(2026, 11, 17, 13, 5).getTime()
-  const b = new Date(2026, 11, 17, 14, 20).getTime()
-  const rows = doneRows({ recent: [job("a", a)], today: [job("b", b)] })
-  expect(rows.map((r) => r.time)).toEqual([clock(b), clock(a)])
-  expect(rows[0]?.text).toBe("b finished · 6 steps · 41 min")
+const job = (id: string, at: number, extra: Partial<FinishedJob> = {}): FinishedJob => ({ id, paneId: id, name: `${id}-agent`, at: new Date(at).toISOString(), said: "Added the index. It takes 12 s.", ...extra })
+
+test("doneRows: this day's jobs with a clock time, what was done and who", () => {
+  const a = new Date(2026, 11, 17, 14, 20).getTime()
+  const b = new Date(2026, 11, 17, 0, 5).getTime()
+  const yesterday = new Date(2026, 11, 16, 23, 55).getTime()
+  const rows = doneRows({ finished: [job("a", a), job("b", b, { said: "" }), job("c", yesterday)] }, new Date(2026, 11, 17, 15, 0).getTime())
+  expect(rows).toEqual([
+    { key: "a", time: clock(a), text: "Added the index", who: "a-agent" },
+    { key: "b", time: clock(b), text: "finished", who: "b-agent" },
+  ])
+})
+
+test("doneRows: a done plan step names the first job after it began", () => {
+  const at = (hour: number): number => new Date(2026, 11, 17, hour, 0).getTime()
+  const jobs = [job("r3", at(13), { paneId: "p" }), job("r2", at(12), { paneId: "p" }), job("r1", at(9), { paneId: "p" })]
+  const plan = { updatedAt: "", items: [{ text: "Speed up orders", state: "done" as const, agent: "p", at: new Date(at(10)).toISOString() }, { text: "Later", state: "open" as const, agent: "p", at: new Date(at(8)).toISOString() }] }
+  expect(doneRows({ finished: jobs, plan }, at(15)).map((row) => row.text)).toEqual(["Added the index", "Speed up orders", "Added the index"])
+})
+
+test("doneText: the first sentence, plain and short", () => {
+  expect(doneText("**Fixed** the `date` picker. More to say.")).toBe("Fixed the date picker")
+  expect(doneText("Done. The old endpoint now redirects. Bye.")).toBe("Done. The old endpoint now redirects")
+  expect(doneText("## Done\nThe menu opens in v1.2.3 again.")).toBe("Done: The menu opens in v1.2.3 again")
+  expect(doneText("The usage report is ready:")).toBe("The usage report is ready")
+  expect(doneText("")).toBe("")
+  const long = doneText("word ".repeat(60))
+  expect(long.length).toBeLessThanOrEqual(90)
+  expect(long.endsWith("word…")).toBe(true)
 })
 
 test("a card's title drops the asker the row already names", () => {
