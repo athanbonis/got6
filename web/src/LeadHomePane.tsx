@@ -460,7 +460,7 @@ export function LeadHome(props: LeadHomeProps) {
             The engine is down. Decisions and history show as last seen.
           </p>
         )}
-          <LeadShellFrame view={shellView} send={sendShell} layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length, deckCount)} deckBox={deckBox} deckCount={deckCount} needs={props.asks.length > 0} headSlot={props.railSlot} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces} spaceView={spaceView} showRings={props.showRings ?? false} onRingsShown={props.onRingsShown ?? ignore} projects={progress} onCard={showCard} stepActions={{ disabled: !props.engineUp, onChanged: props.onChanged, onAskLead: (text) => setPrefill((current) => ({ text, n: (current?.n ?? 0) + 1 })) }}>
+          <LeadShellFrame view={shellView} send={sendShell} layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length, deckCount)} messages={props.leadMessages} deckBox={deckBox} deckCount={deckCount} needs={props.asks.length > 0} headSlot={props.railSlot} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces} spaceView={spaceView} showRings={props.showRings ?? false} onRingsShown={props.onRingsShown ?? ignore} projects={progress} onCard={showCard} stepActions={{ disabled: !props.engineUp, onChanged: props.onChanged, onAskLead: (text) => setPrefill((current) => ({ text, n: (current?.n ?? 0) + 1 })) }}>
             {chat}
           </LeadShellFrame>
       </div>

@@ -13,6 +13,7 @@
 - Shell view: tapping a mark opens a short panel where the cards sit: done steps folded to one line, then Now (each running step or agent, what it does and, when its step list says, how far it is), Next (queued steps in order, with what each waits on, then the lead's queued messages and follow-ups), Waiting on you, and Done today. A project with no plan lists its agents. Tapping a step opens its why, time, branch, PR and result, or the running agent's step checklist. Done today lists every job finished today in the project, also by agents ended, renamed or removed since, and after a restart; it opens by itself when nothing runs.
 - Shell view: tapping a project with a card for you goes straight to the card; a second tap opens its panel. Each row under Waiting on you opens its own card, or the project's first card when that one is gone. A plan step waiting on your OK has Approve, Not now and Ask why in the panel, and Open goes to the project's messages.
 - Shell view: after 3 minutes without a touch, key or scroll on the Lead page, the shell comes to the front by itself. Never while you write, record, listen, select text or have something open, while the lead is working or asks for permission, or with a message you have not read. Back to chat, Esc or just typing brings the chat back.
+- Shell view: Back to chat says "1 new" (or how many) when the lead writes while the shell is in front.
 
 ### Changed
 

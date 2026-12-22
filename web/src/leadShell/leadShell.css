@@ -206,6 +206,7 @@
   z-index: 5;
   min-height: 44px;
   padding: 0 18px;
+  white-space: nowrap;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: color-mix(in srgb, var(--bg) 80%, transparent);
@@ -219,6 +220,13 @@
   transition:
     opacity 0.4s 0.2s,
     transform 0.4s 0.2s;
+}
+
+/* Messages from the lead that came while the shell is in front. */
+.ls-back b {
+  margin-left: 6px;
+  color: var(--focus);
+  font-weight: 700;
 }
 
 .ls-back kbd {
