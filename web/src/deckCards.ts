@@ -224,6 +224,12 @@ export function firstCardIn(cards: readonly DeckItem[], spaceId: string, panes: 
   return cards.find(ours)?.id ?? null
 }
 
+// The card a tap asks for when it is still in the deck; else the project's first card (firstCardIn).
+export function cardOrFirst(cards: readonly DeckItem[], cardId: string | null, spaceId: string, panes: ReadonlySet<string>): string | null {
+  if (cardId !== null && cards.some((item) => item.id === cardId)) return cardId
+  return firstCardIn(cards, spaceId, panes)
+}
+
 // The asks among the home sections' blocking cards.
 // The Lead desk space shows the deck (once the desk view has loaded), like the Lead tab.
 export function deckInSpace(leadDesk: boolean | undefined, viewLoaded: boolean): boolean {

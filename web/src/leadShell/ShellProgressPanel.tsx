@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { planAction } from "../leadDeskApi.js"
+import { deckIdOfKey } from "../deckCards.js"
 import { checklistOf, grewNote } from "../progress.js"
 import { linkParts, planErrorText, whyText } from "../progressView.js"
 import { doneLine, foldMarks, markPlace, markTap, panelMeta, type LinkOut, type MarkKind, type NowPart, type ProjectProgress, type Spot, type StepDetail } from "./shellProgress.js"
@@ -148,7 +149,7 @@ interface Taps {
   toggle: (key: string) => void
 }
 
-function Part({ part, project, onCard, actions, taps }: { part: NowPart; project: ProjectProgress; onCard: (spaceId: string) => void; actions: StepActions; taps: Taps }) {
+function Part({ part, project, onCard, actions, taps }: { part: NowPart; project: ProjectProgress; onCard: (spaceId: string, cardId?: string | null) => void; actions: StepActions; taps: Taps }) {
   const kind: MarkKind = part.state === "stuck" ? "stuck" : part.state === "ask" ? "needs" : "running"
   const open = taps.has(part.key)
   return (
@@ -185,7 +186,7 @@ function Part({ part, project, onCard, actions, taps }: { part: NowPart; project
   )
 }
 
-function Parts({ project, onOpen, onCard, onClose, actions }: { project: ProjectProgress; onOpen: (id: string) => void; onCard: (spaceId: string) => void; onClose: () => void; actions: StepActions }) {
+function Parts({ project, onOpen, onCard, onClose, actions }: { project: ProjectProgress; onOpen: (id: string) => void; onCard: (spaceId: string, cardId?: string | null) => void; onClose: () => void; actions: StepActions }) {
   const [showDone, setShowDone] = useState(false)
   const [showToday, setShowToday] = useState(false)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
@@ -284,7 +285,7 @@ function Parts({ project, onOpen, onCard, onClose, actions }: { project: Project
                   <span className="sp-line-t">
                     <b>{row.who}</b>: <Linked text={row.title} repo={project.repo} />
                   </span>
-                  <button type="button" className="sp-pan-open" aria-label={`${row.action}: ${row.who}, ${row.title}`} onClick={() => onCard(project.id)}>
+                  <button type="button" className="sp-pan-open" aria-label={`${row.action}: ${row.who}, ${row.title}`} onClick={() => onCard(project.id, deckIdOfKey(row.key))}>
                     {row.action}
                   </button>
                 </li>
@@ -353,7 +354,7 @@ interface Props {
   onHeight: (h: number) => void
   onOpen: (id: string) => void
   // Page the deck to this project's first card.
-  onCard: (spaceId: string) => void
+  onCard: (spaceId: string, cardId?: string | null) => void
   actions: StepActions
 }
 
@@ -421,9 +422,9 @@ export function ShellProgress({ projects, spot, picked, maxH, onPick, onHeight, 
               key={project.id}
               project={project}
               onOpen={onOpen}
-              onCard={(spaceId) => {
+              onCard={(spaceId, cardId) => {
                 close()
-                onCard(spaceId)
+                onCard(spaceId, cardId)
               }}
               onClose={close}
               actions={actions}

@@ -307,14 +307,14 @@ export function LeadHome(props: LeadHomeProps) {
     return box
   })
   const [deckCount, setDeckCount] = useState(0)
-  // A tap on a project that needs the owner pages the deck to its first card; n changes with every tap.
-  const [jump, setJump] = useState<{ spaceId: string; panes: readonly string[]; n: number } | null>(null)
+  // A tap on a project that needs the owner pages the deck to that card (cardId), else its first card; n changes with every tap.
+  const [jump, setJump] = useState<{ spaceId: string; panes: readonly string[]; cardId: string | null; n: number } | null>(null)
   const agentsNow = useRef(props.agents)
   agentsNow.current = props.agents
   const showCard = useCallback(
-    (spaceId: string): void => {
+    (spaceId: string, cardId: string | null = null): void => {
       const panes = agentsNow.current.filter((agent) => agent.workspaceId === spaceId).map((agent) => agent.paneId)
-      setJump((current) => ({ spaceId, panes, n: (current?.n ?? 0) + 1 }))
+      setJump((current) => ({ spaceId, panes, cardId, n: (current?.n ?? 0) + 1 }))
       // A short outline says which card came to the front.
       deckBox.classList.remove("sp-flash")
       void deckBox.offsetWidth

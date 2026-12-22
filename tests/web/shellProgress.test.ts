@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import type { Decision } from "../../src/shared/leadDesk.js"
 import type { PlanItem } from "../../src/shared/leadPlan.js"
 import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
-import { firstCardIn, type DeckItem } from "../../web/src/deckCards.js"
+import { cardOrFirst, deckIdOfKey, firstCardIn, type DeckItem } from "../../web/src/deckCards.js"
 import { cardsBySpace, doneLine, drawingSpot, foldMarks, MAX_MARKS, markPlace, markTap, panelMeta, projectProgress, type ProjectProgress } from "../../web/src/leadShell/shellProgress.js"
 import { spaceRows } from "../../web/src/shell/shellSpaceRows.js"
 
@@ -133,6 +133,18 @@ test("needs-you jump: the deck pages to the first card about the project or its 
   expect(firstCardIn(cards, "c", new Set())).toBeNull()
   const askCard = { kind: "ask", id: "ask-k1", advice: null, card: { kind: "ask", key: "ask-k1", ask: ask("k1", "p9"), agent: "x", space: "", workspaceId: null, at: 1 } } as DeckItem
   expect(firstCardIn([askCard], "a", new Set(["p9"]))).toBe("ask-k1")
+})
+
+test("waiting row jump: the deck pages to that row's own card, else the project's first card", () => {
+  const cards: DeckItem[] = [
+    { kind: "decision", id: "first", decision: decision("first", { workspaceId: "a" }) },
+    { kind: "decision", id: "mine", decision: decision("mine", { workspaceId: "a" }) },
+  ]
+  expect(cardOrFirst(cards, deckIdOfKey("card-mine"), "a", new Set())).toBe("mine")
+  expect(cardOrFirst(cards, deckIdOfKey("card-gone"), "a", new Set())).toBe("first")
+  expect(cardOrFirst(cards, null, "a", new Set())).toBe("first")
+  const askCard = { kind: "ask", id: "ask-k1", advice: null, card: { kind: "ask", key: "ask-k1", ask: ask("k1", "p9"), agent: "x", space: "", workspaceId: null, at: 1 } } as DeckItem
+  expect(cardOrFirst([...cards, askCard], deckIdOfKey("ask-k1"), "a", new Set(["p9"]))).toBe("ask-k1")
 })
 
 test("marks sit round the drawing and follow it as it shrinks", () => {

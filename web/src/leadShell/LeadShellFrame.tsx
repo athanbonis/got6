@@ -41,7 +41,7 @@ interface Props {
   onRingsShown: () => void
   // Every project's progress, for the marks round the shell; a tap on one that needs the owner calls onCard with its card.
   projects: readonly ProjectProgress[]
-  onCard: (spaceId: string) => void
+  onCard: (spaceId: string, cardId?: string | null) => void
   // Approve, Not now and Ask why on a plan step waiting on the owner; Ask why goes back to the chat with the words in its box.
   stepActions: StepActions
   children: ReactNode

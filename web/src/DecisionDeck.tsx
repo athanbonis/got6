@@ -7,7 +7,7 @@ import type { SetView } from "../../src/shared/cardSets.js"
 import { answerPermission } from "./api.js"
 import { BugDraftPreview } from "./BugDraftPreview.js"
 import { AskCall } from "./AskCall.js"
-import { aboutText, askChoice, askOptions, canRetry, CAP_CHOICES, capLines, decisionLook, deckItems, deckKeyTarget, deckPlace, deliveryFailed, firstCardIn, failureText, isTypingTarget, itemAbout, itemBlocking, itemFailed, MOTION, nextAfter, proofChecks, stepCard, readDeckHidden, showAbout, type DeckAsk, type DeckItem, type SpendCap, writeDeckHidden } from "./deckCards.js"
+import { aboutText, askChoice, askOptions, canRetry, CAP_CHOICES, capLines, decisionLook, deckItems, deckKeyTarget, deckPlace, deliveryFailed, cardOrFirst, failureText, isTypingTarget, itemAbout, itemBlocking, itemFailed, MOTION, nextAfter, proofChecks, stepCard, readDeckHidden, showAbout, type DeckAsk, type DeckItem, type SpendCap, writeDeckHidden } from "./deckCards.js"
 import { cardBox, keepBox } from "./keptText.js"
 import { Menu } from "./Menu.js"
 import type { CardContext, ConversationTarget } from "./LeadCards.js"
@@ -68,7 +68,7 @@ interface DeckProps {
   // Told how many cards wait (0 when the deck goes away); the shell view shows the deck by it.
   onCount?: (count: number) => void
   // Page to the first card about this project (a tap on its mark in the shell view); n changes with each tap.
-  jump?: { spaceId: string; panes: readonly string[]; n: number } | null
+  jump?: { spaceId: string; panes: readonly string[]; cardId: string | null; n: number } | null
 }
 
 export function DecisionDeck({ decisions, sets, asks, context, folded, startId = null, caps, onCap, onCount, jump = null }: DeckProps) {
@@ -109,7 +109,7 @@ export function DecisionDeck({ decisions, sets, asks, context, folded, startId =
   const jumpN = jump?.n ?? 0
   useEffect(() => {
     if (jump === null) return
-    const id = firstCardIn(cards, jump.spaceId, new Set(jump.panes))
+    const id = cardOrFirst(cards, jump.cardId, jump.spaceId, new Set(jump.panes))
     if (id === null) return
     setCurrentId(id)
     setShown(true)
