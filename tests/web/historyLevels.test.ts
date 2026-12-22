@@ -1,5 +1,6 @@
 import { expect, test } from "vitest"
-import { levelAbove, levelsFrom, levelsOf, moveBetween } from "../../web/src/historyLevels.js"
+import { levelAbove, levelsOf, moveBetween } from "../../web/src/historyLevels.js"
+import { parseHash } from "../../web/src/route.js"
 
 test("a page sits on its space, a space and Activity on the list; Lead and Settings stand alone", () => {
   expect(levelsOf({ view: "space", id: "w1", page: "links" })).toEqual(["#/spaces", "#/space/w1", "#/space/w1/links"])
@@ -28,13 +29,10 @@ test("down adds an entry, up steps back, sideways takes the entry over, another 
   expect(moveBetween(["old"], space, true)).toEqual({ back: 0, replace: "l", push: ["a"] })
 })
 
-test("Progress sits on the screen it was opened from, in place of another Progress", () => {
-  const progress = { view: "space", id: "w1", page: "progress" } as const
-  expect(levelsFrom(progress, ["#/lead"])).toEqual(["#/lead", "#/space/w1/progress"])
-  expect(levelsFrom(progress, ["#/spaces", "#/space/w2"])).toEqual(["#/spaces", "#/space/w2", "#/space/w1/progress"])
-  expect(levelsFrom(progress, ["#/lead", "#/space/w2/progress"])).toEqual(["#/lead", "#/space/w1/progress"])
-  expect(levelsFrom(progress, null)).toEqual(["#/lead", "#/space/w1/progress"])
-  expect(levelsFrom({ view: "space", id: "w1", page: "links" }, ["#/lead"])).toEqual(levelsOf({ view: "space", id: "w1", page: "links" }))
+test("an old Progress address opens the project's messages", () => {
+  const route = parseHash("#/space/w1/progress")
+  expect(route).toEqual({ view: "space", id: "w1" })
+  expect(levelsOf(route)).toEqual(["#/spaces", "#/space/w1"])
 })
 
 test("the Spaces tab is a top level, where Back is the browser's own", () => {

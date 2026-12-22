@@ -6,10 +6,13 @@ import type { ShellState } from "../shell/shellGeometry.js"
 import type { ShellLayer } from "../shell/shellLayers.js"
 import { LeadShellContext, type LeadShellValue } from "./leadShellContext.js"
 import { canvasTap, chatReachable, escapeIsOurs, headerButtonLabel, nextView, ringsOpen, shellForward, shellSpeed, START_VIEW } from "./leadShellMachine.js"
-import { allAnswered, ALL_ANSWERED_MS, cardsMaxHeight, cardsShown, shellFit } from "./leadShellCards.js"
+import { allAnswered, ALL_ANSWERED_MS, cardsMaxHeight, cardsShown, panelMaxHeight, shellFit } from "./leadShellCards.js"
 import { opensSpace, ringGap, ringRows, sceneSize } from "./leadShellRings.js"
 import { detailRoom, panelHeight, PANEL_LIFT, ringDetail, tapRing } from "./leadShellDetail.js"
 import { spacesSummary, type SpaceRows } from "../shell/shellSpaceRows.js"
+import { drawingSpot, type ProjectProgress } from "./shellProgress.js"
+import { ShellProgress, type StepActions } from "./ShellProgressPanel.js"
+import { saveChosenTab } from "../spaceTabs.js"
 import "./leadShell.css"
 
 // How long the "reply arrives" mark stays on the frame; the new bubble grows in place meanwhile.
@@ -36,6 +39,11 @@ interface Props {
   // True once, when a link or Back asks for the rings; onRingsShown says they are open.
   showRings: boolean
   onRingsShown: () => void
+  // Every project's progress, for the marks round the shell; a tap on one that needs the owner calls onCard with its card.
+  projects: readonly ProjectProgress[]
+  onCard: (spaceId: string) => void
+  // Approve, Not now and Ask why on a plan step waiting on the owner; Ask why goes back to the chat with the words in its box.
+  stepActions: StepActions
   children: ReactNode
 }
 
@@ -102,6 +110,12 @@ export function LeadShellFrame(props: Props) {
   const tap = canvasTap(view)
   const open = ringsOpen(view)
   const [picked, setPicked] = useState<string | null>(null)
+  // The project whose parts are open in the card's place, and that panel's height.
+  const [project, setProject] = useState<string | null>(null)
+  const [panelH, setPanelH] = useState(0)
+  useEffect(() => {
+    if (view !== "shell") setProject(null)
+  }, [view])
   const { showRings, onRingsShown } = props
   useEffect(() => {
     if (!showRings) return
@@ -123,7 +137,10 @@ export function LeadShellFrame(props: Props) {
   )
   const phone = props.headSlot !== null
   // On desktop the frame's own header row sits over its top.
-  const fit = cardsOn ? shellFit(box.h, size.h, cardsBox.h, phone ? HEAD_CLEAR_PHONE : HEAD_CLEAR_DESKTOP) : null
+  const headClear = phone ? HEAD_CLEAR_PHONE : HEAD_CLEAR_DESKTOP
+  // An open project panel takes the cards' place, so the shell fits above it the same way.
+  const panelOn = view === "shell" && project !== null && panelH > 0
+  const fit = panelOn ? shellFit(box.h, size.h, panelH, headClear) : cardsOn ? shellFit(box.h, size.h, cardsBox.h, headClear) : null
   const pressRow = (id: string): void => {
     const tap = tapRing(picked, id)
     if (tap.kind === "open") goTo(tap.spaceId)
@@ -219,7 +236,31 @@ export function LeadShellFrame(props: Props) {
             )}
           </section>
         )}
-        <div ref={slot} className="ls-cards" hidden={!cardsOn} style={{ maxHeight: cardsMaxHeight(box.h) }} />
+        {view === "shell" && size.w > 0 && (
+          <ShellProgress
+            projects={props.projects}
+            spot={drawingSpot(box, size, fit)}
+            picked={project}
+            maxH={panelMaxHeight(box.h, headClear)}
+            onPick={setProject}
+            onHeight={setPanelH}
+            onOpen={(spaceId) => {
+              // The panel's Open is the project's messages, whatever tab was last picked there.
+              saveChosenTab({ spaceId, tab: "messages" })
+              goTo(spaceId)
+            }}
+            onCard={props.onCard}
+            actions={{
+              ...props.stepActions,
+              onAskLead: (text) => {
+                setProject(null)
+                send("back")
+                props.stepActions.onAskLead(text)
+              },
+            }}
+          />
+        )}
+        <div ref={slot} className="ls-cards" hidden={!cardsOn} style={{ maxHeight: cardsMaxHeight(box.h), ...(panelOn ? { visibility: "hidden" } : {}) }} />
         {done && !cardsOn && (
           <p className="ls-done" role="status" style={{ animationDuration: `${ALL_ANSWERED_MS}ms` }}>
             All answered.

@@ -1,0 +1,485 @@
+/* Project progress in the shell view (ShellProgressPanel.tsx): marks round the drawing and a project's parts. */
+
+/* The state mark: hollow idle, green busy (breathes), orange needs-you diamond, red stuck "!". */
+.sp-g {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  color: var(--bg);
+  font: 700 8px/1 system-ui, sans-serif;
+}
+
+.sp-g.sp-idle {
+  border: 1.5px solid var(--muted);
+  opacity: 0.7;
+}
+
+.sp-g.sp-running {
+  background: var(--working);
+  animation: sp-breathe 2.4s ease-in-out infinite;
+}
+
+.sp-g.sp-needs {
+  width: 9px;
+  height: 9px;
+  border-radius: 1.5px;
+  background: var(--needs);
+  transform: rotate(45deg);
+}
+
+.sp-g.sp-stuck {
+  width: 13px;
+  height: 13px;
+  background: var(--error);
+}
+
+@keyframes sp-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--working) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--working) 0%, transparent);
+  }
+}
+
+.sp-orbit {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+  animation: sp-in 0.6s 0.4s both;
+}
+
+.sp-orbit li {
+  position: absolute;
+  transform: translate(-5px, -50%);
+  transition:
+    left 0.75s var(--ls-ease),
+    top 0.75s var(--ls-ease);
+}
+
+.sp-orbit li.left {
+  transform: translate(calc(-100% + 5px), -50%);
+}
+
+.sp-orbit button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  pointer-events: auto;
+}
+
+.sp-orbit li.left button {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+
+.sp-o-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.sp-o-text b {
+  font: 14px/1.15 var(--font-display);
+}
+
+.sp-o-text span {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.sp-orbit li.sp-needs .sp-o-text span {
+  color: var(--needs-text);
+}
+
+.sp-orbit li.sp-stuck .sp-o-text span {
+  color: var(--error);
+}
+
+.sp-orbit li.sp-idle .sp-o-text {
+  opacity: 0.65;
+}
+
+.sp-orbit li.picked .sp-o-text b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sp-gbox {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+
+.sp-orbit li.fold .sp-o-text b {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sp-pan {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
+}
+
+/* In the card's place, the same width rule as the deck. */
+.sp-pan {
+  bottom: 76px;
+  left: 50%;
+  width: min(560px, calc(100% - 24px));
+  transform: translateX(-50%);
+  animation: sp-up 0.35s var(--ls-ease, ease) both;
+}
+
+.sp-empty {
+  margin: 8px 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sp-go {
+  min-height: 32px;
+  margin-top: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--text);
+  border-radius: 999px;
+  background: var(--text);
+  color: var(--bg);
+  font: inherit;
+  font-size: 13px;
+}
+
+/* The card a needs-you mark brought forward, outlined a moment. */
+.sp-flash .deck {
+  border-radius: 14px;
+  animation: sp-flash 2.2s ease-out;
+}
+
+@keyframes sp-flash {
+  0%,
+  60% {
+    box-shadow: 0 0 0 3px var(--needs);
+  }
+  100% {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+
+@keyframes sp-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sp-up {
+  from {
+    transform: translate(-50%, 40px);
+    opacity: 0;
+  }
+}
+
+.sp-pan-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px 8px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sp-pan-head > b {
+  font: 16px/1.2 var(--font-display);
+}
+
+.sp-pan-meta {
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-pan-open {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.sp-pan .sp-x {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.sp-pan-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 14px 12px;
+}
+
+.sp-pan h4 {
+  margin: 6px 0 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sp-pan-done {
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  min-height: 30px;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-pan-done span {
+  color: var(--working-text);
+}
+
+.sp-pan-donelist {
+  margin: 0 0 4px;
+  padding-left: 22px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sp-parts,
+.sp-next,
+.sp-fold {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sp-part {
+  display: flex;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.sp-part + .sp-part {
+  border-top: 1px solid var(--border);
+}
+
+.sp-part > .sp-gbox {
+  margin-top: 3px;
+}
+
+.sp-part-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.sp-part-n {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  width: 78px;
+  padding-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sp-part-n .sp-bar {
+  width: 100%;
+}
+
+.sp-part p {
+  margin: 0;
+}
+
+.sp-part-t {
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.sp-part-t b {
+  font-weight: 600;
+}
+
+.sp-part-t span,
+.sp-part-now {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sp-part-now {
+  margin-top: 1px;
+  line-height: 1.35;
+}
+
+.sp-part.sp-stuck {
+  margin: 2px -8px;
+  padding: 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--error) 8%, transparent);
+}
+
+.sp-part.sp-stuck .sp-part-t b,
+.sp-part.sp-stuck .sp-part-now {
+  color: var(--error);
+}
+
+.sp-part.sp-ask .sp-part-now {
+  color: var(--needs-text);
+}
+
+.sp-bar {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  width: 96px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--muted) 22%, transparent);
+}
+
+.sp-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+  background: var(--working);
+}
+
+.sp-next {
+  counter-reset: sp-next;
+}
+
+.sp-next li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  padding: 3px 0 3px 24px;
+  counter-increment: sp-next;
+  position: relative;
+  font-size: 14px;
+}
+
+.sp-next li::before {
+  content: counter(sp-next);
+  position: absolute;
+  left: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-next b {
+  font-weight: 500;
+}
+
+.sp-next span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.sp-fold {
+  padding: 4px 6px 8px;
+}
+
+.sp-fold button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+
+.sp-fold span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-g.sp-running,
+  .sp-orbit,
+  .sp-pan,
+  .sp-flash .deck {
+    animation: none;
+  }
+}
+
+/* Approve, Not now and Ask why on a step waiting on the owner. */
+.sp-gate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.sp-gate .sp-go {
+  margin-top: 0;
+}
+
+.sp-gate button:disabled {
+  opacity: 0.5;
+}
+
+.sp-part-err {
+  margin-top: 4px !important;
+  color: var(--error);
+  font-size: 12.5px;
+}

@@ -24,6 +24,14 @@ export function cardsMaxHeight(h: number): number {
   return Math.max(MIN_CARDS, h - shellRoom(h) - BACK_ROOM)
 }
 
+// The shell keeps at least this much height above an open project panel.
+const PANEL_SHELL_MIN = 190
+
+// The tallest a project's panel gets (it sits where the cards do): at least the cards' room, more when the frame is tall enough to keep the shell readable above it.
+export function panelMaxHeight(h: number, top: number): number {
+  return Math.max(cardsMaxHeight(h), h - BACK_ROOM - CARD_CLEAR - top - PANEL_SHELL_MIN)
+}
+
 // Clear space between the shell's box and the top card.
 export const CARD_CLEAR = 24
 // The most the shell keeps of its size while cards wait, so it always reads as smaller; less if the room is short.

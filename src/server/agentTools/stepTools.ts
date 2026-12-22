@@ -4,7 +4,7 @@ import type { EngineSnapshot } from "../engine/engine.js"
 import type { McpTool } from "../permissions/permissionMcp.js"
 import { REPORT_STEPS_TOOL } from "../engine/toolNames.js"
 
-// report_steps: an agent reports its step list and marks steps done; it feeds the Progress view (OpenSteps).
+// report_steps: an agent reports its step list and marks steps done; it feeds progress bars and the shell's project panel (OpenSteps).
 // No list, no bar. Agent-neutral.
 
 export const MAX_STEPS = 30
@@ -112,7 +112,7 @@ export interface ReportStepsDeps {
   paneId: string
   snapshot: () => EngineSnapshot | null
   book: StepBook
-  // Hands the counts to the Progress view.
+  // Hands the counts to the progress bars.
   publish: (paneId: string, sessionId: string | null, counts: ReturnType<typeof stepCounts>) => void
 }
 

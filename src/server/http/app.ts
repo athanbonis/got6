@@ -1434,7 +1434,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       record: recordDecision,
     })
     // ask_owner for every run but the lead's; the lead's own tools for it; record_decision for both.
-    // report_steps feeds Progress; the lead has no step bar.
+    // report_steps feeds progress bars; the lead has no step bar.
     const stepsTool = lead ? [] : [reportStepsTool({ paneId, snapshot: () => poller.current(), book: stepBook, publish: (pane, session, counts) => openSteps.set(pane, session, counts.open, { done: counts.done, total: counts.total, ...(counts.now === undefined ? {} : { now: counts.now }), items: counts.items }) })]
     const artifactTool = showArtifactTool({
       paneId,

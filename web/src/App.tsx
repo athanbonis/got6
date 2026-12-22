@@ -499,8 +499,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     openSpace
       ? {
           openPage: (next) => navigateTo({ view: "space", id: openSpace.id, page: next }),
-          // Progress goes back to where it was opened from; with no history, to Lead.
-          onBack: () => (route.view === "space" && route.page === "progress" ? phoneHistory().back({ view: "lead" }) : navigateTo(levelAbove(route) ?? { view: "spaces" })),
+          onBack: () => navigateTo(levelAbove(route) ?? { view: "spaces" }),
           agents: (onPicked) => (
             <SpaceAgents
               {...agentsProps}
@@ -839,8 +838,9 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     />
   )
 
+  // The top bar's ring opens that project's messages.
   const openProgress = (spaceId: string): void => {
-    navigateTo({ view: "space", id: spaceId, page: "progress" })
+    navigateTo({ view: "space", id: spaceId })
   }
 
   return (

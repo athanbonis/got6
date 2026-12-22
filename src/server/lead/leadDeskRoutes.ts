@@ -927,7 +927,7 @@ export interface LeadDeskRouteDeps {
   fromDevice?: (request: FastifyRequest) => boolean
   // The device a request came from, by name ("This PC" on this computer); kept on the answer.
   deviceName?: (request: FastifyRequest) => string
-  // The lead's plans: the owner approves, skips and reorders steps on the Progress tab.
+  // The lead's plans: the owner approves, skips and reorders steps in the project's progress panel.
   plans?: Pick<LeadPlans, "mark" | "reorder">
 }
 

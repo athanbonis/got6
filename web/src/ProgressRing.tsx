@@ -11,7 +11,7 @@ interface ProgressRingProps {
   deskId: string | null
   // The place in the top bar; null until it is mounted.
   slot: HTMLElement | null
-  // Opens that space's Progress tab.
+  // Opens that project's messages.
   onOpen: (spaceId: string) => void
   onOpenSpaces: () => void
 }

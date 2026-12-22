@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import type { Decision, LeadDeskView } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
@@ -29,6 +29,7 @@ import { useDone } from "./LeadEvents.js"
 import { createStandAsk } from "./standAsk.js"
 import { LeadShellFrame } from "./leadShell/LeadShellFrame.js"
 import { ResearchPill, ResearchSwitch, researchLines, useResearch } from "./ResearchFirst.js"
+import { projectProgress } from "./leadShell/shellProgress.js"
 import { leadStatusLine } from "./leadShell/leadShellStatus.js"
 import "./chatBubbles.css"
 import "./today.css"
@@ -69,6 +70,9 @@ export interface LeadChatSlot {
 
 function ignore(): void {}
 
+// How long the card a project mark brought forward stays outlined.
+const SHOW_CARD_FLASH_MS = 2400
+
 interface LeadHomeProps {
   view: LeadDeskView | undefined
   lead: Agent | undefined
@@ -99,7 +103,6 @@ interface LeadHomeProps {
   // Starts the lead as opening the desk does; stays on Lead.
   onStartLead: () => void
   onOpenSpace: (workspaceId: string) => void
-  // Opens a space on its Progress tab.
   // Phones: opens the list of spaces.
   onOpenSpaces: () => void
   onOpenConversation: (target: ConversationTarget) => void
@@ -304,6 +307,22 @@ export function LeadHome(props: LeadHomeProps) {
     return box
   })
   const [deckCount, setDeckCount] = useState(0)
+  // A tap on a project that needs the owner pages the deck to its first card; n changes with every tap.
+  const [jump, setJump] = useState<{ spaceId: string; panes: readonly string[]; n: number } | null>(null)
+  const agentsNow = useRef(props.agents)
+  agentsNow.current = props.agents
+  const showCard = useCallback(
+    (spaceId: string): void => {
+      const panes = agentsNow.current.filter((agent) => agent.workspaceId === spaceId).map((agent) => agent.paneId)
+      setJump((current) => ({ spaceId, panes, n: (current?.n ?? 0) + 1 }))
+      // A short outline says which card came to the front.
+      deckBox.classList.remove("sp-flash")
+      void deckBox.offsetWidth
+      deckBox.classList.add("sp-flash")
+      window.setTimeout(() => deckBox.classList.remove("sp-flash"), SHOW_CARD_FLASH_MS)
+    },
+    [deckBox],
+  )
   const decisions: readonly Decision[] = view?.decisions ?? []
   // Fixed once the lead's messages are in, so arriving messages do not move it.
   if (newId === null && props.chatReady && props.leadMessages.length > 0) setNewId({ id: leadNewId(props.leadMessages, seenAtOpen) })
@@ -326,7 +345,7 @@ export function LeadHome(props: LeadHomeProps) {
       {view &&<HeldJobs view={view} lead={lead} engineUp={props.engineUp} starting={props.starting} onStart={props.onStartLead} onChanged={props.onChanged} />}
       <div className="deck-anchor" />
       <ResearchPill research={research} />
-      {createPortal(<DecisionDeck decisions={decisions} {...(view?.sets === undefined ? {} : { sets: view.sets })} asks={asks} {...(props.caps === undefined ? {} : { caps: props.caps })} onCap={answerCap} context={context} folded={props.typingLong} onCount={setDeckCount} />, deckBox)}
+      {createPortal(<DecisionDeck decisions={decisions} {...(view?.sets === undefined ? {} : { sets: view.sets })} asks={asks} {...(props.caps === undefined ? {} : { caps: props.caps })} onCap={answerCap} context={context} folded={props.typingLong} jump={jump} onCount={setDeckCount} />, deckBox)}
     </>
   )
   const statusAside =
@@ -357,6 +376,7 @@ export function LeadHome(props: LeadHomeProps) {
   const first = loaded && isFirstRun(props.spaces, props.deskId, props.leadMessages.length, sent, props.engineUp)
   // The Shell: one layer per space, behind the chat . Nothing dims it after idle time.
   const spaceView = useMemo(() => spaceRows({ spaces: props.spaces, agents: props.agents, asks: props.asks, decisions, deskId: props.deskId }), [props.spaces, props.agents, props.asks, decisions, props.deskId])
+  const progress = useMemo(() => projectProgress({ spaces: props.spaces, agents: props.agents, rows: spaceView, asks: props.asks, decisions, deskId: props.deskId }), [props.spaces, props.agents, spaceView, props.asks, decisions, props.deskId])
   const activities = useMemo(() => spaceActivities(projects, props.agents, workingBySpace(spaceView)), [projects, props.agents, spaceView])
   const shellLayers = useMemo(() => withAsks(chooseLayers(activities), props.asks.length), [activities, props.asks.length])
   const shellState = useShellState(overallState(activities, props.asks.length))
@@ -408,7 +428,7 @@ export function LeadHome(props: LeadHomeProps) {
             The engine is down. Decisions and history show as last seen.
           </p>
         )}
-          <LeadShellFrame layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length, deckCount)} deckBox={deckBox} deckCount={deckCount} needs={props.asks.length > 0} headSlot={props.railSlot} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces} spaceView={spaceView} showRings={props.showRings ?? false} onRingsShown={props.onRingsShown ?? ignore}>
+          <LeadShellFrame layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length, deckCount)} deckBox={deckBox} deckCount={deckCount} needs={props.asks.length > 0} headSlot={props.railSlot} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces} spaceView={spaceView} showRings={props.showRings ?? false} onRingsShown={props.onRingsShown ?? ignore} projects={progress} onCard={showCard} stepActions={{ disabled: !props.engineUp, onChanged: props.onChanged, onAskLead: (text) => setPrefill((current) => ({ text, n: (current?.n ?? 0) + 1 })) }}>
             {chat}
           </LeadShellFrame>
       </div>
