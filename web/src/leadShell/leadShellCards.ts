@@ -53,7 +53,7 @@ export function shellFit(frame: number, art: number, cards: number, top: number)
 // A phone with no card or panel open: the drawing is a little smaller, so the names beside it fit.
 export const CALM_PHONE = { scale: 0.68, shift: -20 }
 
-// Widths are the frame's own: the projects panel beside it takes some of a window.
+// Widths are the frame's own: in the shell view that is the whole window, as the projects rail is hidden.
 const PHONE_FRAME = 560
 const WIDE_FRAME = 760
 

@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { ShellCanvas } from "../shell/ShellCanvas.js"
 import { useBox } from "../shell/ShellStage.js"
 import type { ShellState } from "../shell/shellGeometry.js"
 import type { ShellLayer } from "../shell/shellLayers.js"
 import { LeadShellContext, type LeadShellValue } from "./leadShellContext.js"
-import { canvasTap, chatReachable, escapeIsOurs, headerButtonLabel, nextView, ringsOpen, shellForward, shellSpeed, START_VIEW } from "./leadShellMachine.js"
+import { canvasTap, chatReachable, escapeIsOurs, headerButtonLabel, ringsOpen, shellForward, shellSpeed, type ShellEvent, type ShellView } from "./leadShellMachine.js"
 import { allAnswered, ALL_ANSWERED_MS, calmFit, cardsMaxHeight, cardsShown, marksThatFit, panelMaxHeight, shellFit } from "./leadShellCards.js"
+import { slideCentred } from "./leadShellSlide.js"
+import { useReducedMotion } from "../useReducedMotion.js"
 import { opensSpace, ringGap, ringRows, sceneSize } from "./leadShellRings.js"
 import { detailRoom, panelHeight, PANEL_LIFT, ringDetail, tapRing } from "./leadShellDetail.js"
 import { spacesSummary, type SpaceRows } from "../shell/shellSpaceRows.js"
@@ -22,6 +24,9 @@ const HEAD_CLEAR_PHONE = 8
 const HEAD_CLEAR_DESKTOP = 64
 
 interface Props {
+  // Kept by the Lead page, which hides the projects rail with it.
+  view: ShellView
+  send: (event: ShellEvent) => void
   layers: readonly ShellLayer[]
   state: ShellState
   summary: string
@@ -49,12 +54,34 @@ interface Props {
 
 // The lead chat over its living shell: the shell runs blurred behind the chat; the top bar's shell button, or a tap on the chat's edge, brings it forward; a tap on the shell opens it into one ring per space.
 export function LeadShellFrame(props: Props) {
-  const [view, send] = useReducer(nextView, START_VIEW)
+  const { view, send } = props
   const [working, setWorking] = useState(false)
   const [arrive, setArrive] = useState(false)
   const wasWorking = useRef(false)
   const host = useRef<HTMLDivElement>(null)
   const box = useBox(host)
+  const reduce = useReducedMotion()
+  // The frame goes away (the first-run page): the next one starts at the chat.
+  useEffect(() => () => send("back"), [send])
+  // Focus that was in the hidden rail goes to the button that brings the rail back.
+  const shellButton = useRef<HTMLButtonElement>(null)
+  const forward = shellForward(view)
+  const last = useRef({ forward, w: 0 })
+  useLayoutEffect(() => {
+    const frame = host.current
+    if (frame === null) return
+    const was = last.current
+    const w = frame.clientWidth
+    last.current = { forward, w }
+    if (was.forward === forward) return
+    if (forward) {
+      if (document.activeElement?.closest(".lead-rail[hidden]")) shellButton.current?.focus()
+      // The chat keeps its width while it is behind, so its lines do not wrap again as it fades.
+      if (was.w > 0 && was.w !== w) frame.style.setProperty("--ls-chat-w", `${was.w}px`)
+      else frame.style.removeProperty("--ls-chat-w")
+    }
+    slideCentred(frame, was.w, w, reduce)
+  })
   const rings = props.layers.filter((layer) => layer.label !== null).length
 
   const value = useMemo<LeadShellValue>(() => ({ reportWorking: setWorking }), [])
@@ -158,7 +185,7 @@ export function LeadShellFrame(props: Props) {
       : null
   const head = (
     <div className={`ls-head${props.headSlot === null ? " inline" : ""}`}>
-      <button type="button" className="ls-shellbtn" aria-pressed={shellForward(view)} aria-label={headerButtonLabel(view)} onClick={() => send("headerButton")}>
+      <button ref={shellButton} type="button" className="ls-shellbtn" aria-pressed={shellForward(view)} aria-label={headerButtonLabel(view)} onClick={() => send("headerButton")}>
         <span className="ls-mark" aria-hidden="true">
           <ShellCanvas size="tiny" width={30} height={30} state={props.state} moving={false} />
         </span>

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { canvasTap, chatReachable, escapeIsOurs, headerButtonLabel, nextView, ringsOpen, shellForward, shellSpeed, START_VIEW, WORKING_SPEED, type ShellEvent, type ShellView } from "../../web/src/leadShell/leadShellMachine.js"
+import { canvasTap, chatReachable, escapeIsOurs, headerButtonLabel, nextView, railHidden, ringsOpen, shellForward, shellSpeed, START_VIEW, WORKING_SPEED, type ShellEvent, type ShellView } from "../../web/src/leadShell/leadShellMachine.js"
 
 const run = (events: ShellEvent[], from: ShellView = START_VIEW): ShellView => events.reduce(nextView, from)
 
@@ -61,4 +61,13 @@ test("lead shell: the background shell is a little quicker while the lead works"
 
 test("lead shell: a request to show the rings opens them from any view", () => {
   for (const from of ["chat", "shell", "exploded"] as const) expect(nextView(from, "showRings")).toBe("exploded")
+})
+
+test("lead shell: the projects rail is hidden in the shell and its rings, and back on every way out", () => {
+  expect(railHidden("chat")).toBe(false)
+  expect(railHidden("shell")).toBe(true)
+  expect(railHidden("exploded")).toBe(true)
+  for (const from of ["shell", "exploded"] as const) {
+    for (const out of ["back", "escape", "openSpace", "headerButton"] as const) expect(railHidden(nextView(from, out))).toBe(false)
+  }
 })

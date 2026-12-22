@@ -93,6 +93,10 @@
 
 .ls[data-view="shell"] .ls-chat,
 .ls[data-view="exploded"] .ls-chat {
+  /* --ls-chat-w: its width beside the projects rail, set while the rail is hidden (LeadShellFrame.tsx). */
+  align-self: center;
+  width: var(--ls-chat-w, 100%);
+  max-width: 100%;
   opacity: 0;
   filter: blur(8px);
 }

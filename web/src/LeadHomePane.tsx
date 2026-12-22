@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import type { Decision, LeadDeskView } from "../../src/shared/leadDesk.js"
 import type { Agent, Message, PendingPermission, Space } from "../../src/shared/types.js"
@@ -29,6 +29,7 @@ import { useDone } from "./LeadEvents.js"
 import { createStandAsk } from "./standAsk.js"
 import { LeadShellFrame } from "./leadShell/LeadShellFrame.js"
 import { ResearchPill, ResearchSwitch, researchLines, useResearch } from "./ResearchFirst.js"
+import { nextView, railHidden, START_VIEW } from "./leadShell/leadShellMachine.js"
 import { projectProgress } from "./leadShell/shellProgress.js"
 import { leadStatusLine } from "./leadShell/leadShellStatus.js"
 import "./chatBubbles.css"
@@ -281,6 +282,7 @@ function useLeadSeen(onReturn: (seenAt: number) => void): void {
 export function LeadHome(props: LeadHomeProps) {
   const { view, lead, loaded } = props
   const wide = useWide()
+  const [shellView, sendShell] = useReducer(nextView, START_VIEW)
   const leadName = leadNameOf(lead)
   const [sent, setSent] = useState(false)
   const [prefill, setPrefill] = useState<{ text: string; n: number } | null>(null)
@@ -391,7 +393,7 @@ export function LeadHome(props: LeadHomeProps) {
       {props.sidebar}
     </ProjectsDrawer>
   )
-  const railColumn = rail ? <ProjectsRail lines={projects} tools={props.railTools} onOpenSpace={props.onOpenSpace} onAdd={addProject} /> : null
+  const railColumn = rail ? <ProjectsRail hidden={!first && railHidden(shellView)} lines={projects} tools={props.railTools} onOpenSpace={props.onOpenSpace} onAdd={addProject} /> : null
   if (first)
     return (
       <main className={`channel lead-home first${rail ? " with-rail" : ""}`} aria-label="Lead">
@@ -430,7 +432,7 @@ export function LeadHome(props: LeadHomeProps) {
             The engine is down. Decisions and history show as last seen.
           </p>
         )}
-          <LeadShellFrame layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length, deckCount)} deckBox={deckBox} deckCount={deckCount} needs={props.asks.length > 0} headSlot={props.railSlot} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces} spaceView={spaceView} showRings={props.showRings ?? false} onRingsShown={props.onRingsShown ?? ignore} projects={progress} onCard={showCard} stepActions={{ disabled: !props.engineUp, onChanged: props.onChanged, onAskLead: (text) => setPrefill((current) => ({ text, n: (current?.n ?? 0) + 1 })) }}>
+          <LeadShellFrame view={shellView} send={sendShell} layers={shellLayers} state={shellState} summary={shellSays} statusLine={leadStatusLine(activities, props.asks.length, deckCount)} deckBox={deckBox} deckCount={deckCount} needs={props.asks.length > 0} headSlot={props.railSlot} onOpenSpace={props.onOpenSpace} onOpenSpaces={props.onOpenSpaces} spaceView={spaceView} showRings={props.showRings ?? false} onRingsShown={props.onRingsShown ?? ignore} projects={progress} onCard={showCard} stepActions={{ disabled: !props.engineUp, onChanged: props.onChanged, onAskLead: (text) => setPrefill((current) => ({ text, n: (current?.n ?? 0) + 1 })) }}>
             {chat}
           </LeadShellFrame>
       </div>

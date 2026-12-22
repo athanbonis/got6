@@ -40,6 +40,11 @@ export function ringsOpen(view: ShellView): boolean {
   return view === "exploded"
 }
 
+// Desktop: the projects rail lists the same projects as the marks round the shell, so it shows only beside the chat.
+export function railHidden(view: ShellView): boolean {
+  return shellForward(view)
+}
+
 // The chat cannot be reached (tab, tap, screen reader) while the shell is in front.
 export function chatReachable(view: ShellView): boolean {
   return view === "chat"

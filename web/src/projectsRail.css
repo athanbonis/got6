@@ -17,6 +17,11 @@
   background: none;
 }
 
+/* The shell view is open: the rail is gone, from Tab and screen readers too, but stays mounted. */
+.lead-rail[hidden] {
+  display: none;
+}
+
 /* Folded: a slim edge strip, full height, with the same toggle on top, then emoji or tiles with a status dot; the name and state are the tooltip. */
 .lead-rail.folded {
   align-items: center;
