@@ -128,11 +128,11 @@ export const EXTRA_ITEMS: readonly SearchItem[] = [
   { key: "notifications", section: "notify", name: "Notifications", note: "Desktop notifications on or off. Alerts" },
   { key: "phoneAccess", section: "phone", name: "Device access", note: "Devices, phone, laptop, mobile, tablet, add or pair a device, QR code, Wi-Fi, LAN, Tailscale, remote, Lead only, full access" },
   { key: "extensions", section: "extensions", name: "Extensions (beta)", note: "Add-ons, plugins, install" },
-  { key: "leadEngine", section: "lead", name: "What runs the lead", note: "Which agent runs the lead. Automatic, Claude, Codex, OpenRouter, Bedrock, your own API, provider, model, engine, brain. Takes effect at the lead's next fresh start" },
+  { key: "leadEngine", section: "lead", name: "What runs the lead", note: "Which agent runs the lead. Automatic, Claude, Codex, OpenRouter, your own API, provider, model, engine, brain. Takes effect at the lead's next fresh start" },
   { key: "styleNotes", section: "lead", name: "Style notes", note: "How you like your lead to write. Corrections, tone, memory" },
   { key: "trustedOrgs", section: "agents", name: "Trusted orgs", note: "GitHub orgs whose new clones start trusted. Trust, organization, repos" },
   { key: "agentsSection", section: "agents", name: "Agents", note: "Agents and models. Agents & providers. Claude Code, Codex, Kimi, Grok" },
-  { key: "providersGroup", section: "agents", name: "Providers (beta)", note: "API providers. OpenRouter, Amazon Bedrock, your own API" },
+  { key: "providersGroup", section: "agents", name: "Providers (beta)", note: "API providers. OpenRouter, your own API" },
   { key: "connectionsGroup", section: "agents", name: "Connections", note: "GitHub, Jira, Slack, Calendar, Gmail. What each agent can reach. MCP connectors, sign-in" },
   { key: "about", section: "about", name: "About", note: "Version, licences, credits, logos, themes by others" },
 ]

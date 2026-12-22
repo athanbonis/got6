@@ -8,6 +8,8 @@ import { isHomeNetworkHost } from "../../../shared/homeNetwork.js"
 
 export type ProviderType = "openrouter" | "bedrock" | "anthropic-compatible" | "local"
 export const PROVIDER_TYPES: readonly ProviderType[] = ["openrouter", "bedrock", "anthropic-compatible", "local"]
+// Not offered in the pickers until tried on a real install (owner, 2026-12-20). A saved entry still runs.
+export const providerHidden = (type: ProviderType): boolean => type === "bedrock"
 export const PROVIDER_TYPE_LABELS: Readonly<Record<ProviderType, string>> = { openrouter: "OpenRouter", bedrock: "Amazon Bedrock", "anthropic-compatible": "Anthropic-compatible address", local: "Local (Ollama, LM Studio, llama.cpp)" }
 
 // An entry's id: generated for a new one; the three first ones keep theirs. Only the format is checked, so a pin to an id that

@@ -10,7 +10,7 @@ import type { EngineCommandList } from "../engine/engineCommandList.js"
 import { createChangesReader, type ChangesReader } from "../worktrees/changesReader.js"
 import { registerChangesRoutes } from "../worktrees/changesRoutes.js"
 import { readOwnChangelog, registerChangelogRoutes, type ChangelogReader } from "../updates/changelogRoutes.js"
-import { accountOwner, connectionAdapters } from "../engine/adapters.js"
+import { accountOwner, connectionAdapters, providerHidden } from "../engine/adapters.js"
 import { registerConnectionsRoutes } from "../settings/connectionsRoutes.js"
 import { createConnectionsStore, type ConnectionsStore } from "../settings/connectionsStore.js"
 import { createMemoryAgentSettings, type AgentSettings } from "../engine/agentSettings.js"
@@ -1431,7 +1431,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     found: async (kind, taken) => pickFoundFolders(await accountTools.homeEntries(), { platform: accountTools.platform, homedir: accountTools.homedir, defaultFolder: accountDefaultFolder(kind), dataDir: accountTools.dataDir, taken, labelOf: (name) => accountFolderLabel(kind, name) }),
   }
   if (deps.accounts) registerAccountRoutes(app, { store: deps.accounts, kinds: accountKinds, withFreshSnapshot, ...(deps.accountsChanged ? { changed: deps.accountsChanged } : {}), kindLabel: (kind) => adapterFor(kind)?.label ?? kind, kindNote: accountNote, signIn: accountSignIn, shell: signInShell(process.platform), ...(deps.openTerminal ? { openSignIn: deps.openTerminal } : {}), ...(tools ? { tools } : {}) })
-  if (deps.leadEngine) registerLeadEngineRoutes(app, { store: deps.leadEngine.store, facts: deps.leadEngine.facts, label: (kind) => adapterFor(kind)?.label ?? kind, connectorsNote: leadConnectorsNote, ...(deps.providers ? { providers: () => (deps.providers?.view() ?? []).map((view) => ({ id: view.id, label: view.shown, enabled: view.config.enabled, ready: deps.providers?.ready(view.id) === true })) } : {}) })
+  if (deps.leadEngine) registerLeadEngineRoutes(app, { store: deps.leadEngine.store, facts: deps.leadEngine.facts, label: (kind) => adapterFor(kind)?.label ?? kind, connectorsNote: leadConnectorsNote, ...(deps.providers ? { providers: () => (deps.providers?.view() ?? []).filter((view) => !providerHidden(view.type)).map((view) => ({ id: view.id, label: view.shown, enabled: view.config.enabled, ready: deps.providers?.ready(view.id) === true })) } : {}) })
   if (deps.providers) registerProviderRoutes(app, { store: deps.providers, supports: (kind) => adapterFor(kind)?.headless?.apiProviders === true, kinds: SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.headless?.apiProviders === true), withFreshSnapshot })
   if (deps.jira) registerJiraRoutes(app, deps.jira.store)
   if (updates) registerUpdateRoutes(app, updates)

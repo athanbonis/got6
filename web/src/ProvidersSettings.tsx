@@ -3,7 +3,7 @@ import { clearProviderKey, createProvider, fetchProviders, removeProvider, saveP
 import {
   KEY_RULE,
   LOCAL_HINTS,
-  PROVIDER_TYPES,
+  ADDABLE_TYPES,
   TYPE_NAMES,
   changedFields,
   draftOf,
@@ -247,7 +247,7 @@ function AddForm({ onAdded, onCancel }: { onAdded: () => Promise<void>; onCancel
         <label className="small" htmlFor={`${id}-type`}>
           Type{" "}
           <select id={`${id}-type`} className="field" value={type} onChange={(event) => setType(event.target.value as ProviderType)}>
-            {PROVIDER_TYPES.map((one) => (
+            {ADDABLE_TYPES.map((one) => (
               <option key={one} value={one}>
                 {TYPE_NAMES[one]}
               </option>

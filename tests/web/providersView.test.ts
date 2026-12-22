@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { pickerOptions, LOCAL_HINTS, LOCAL_URL, changedFields, draftOf, fieldsFor, isProvidersList, keyLine, mergeDraft, needsSetup, newDraft, pickableProviders, providerErrorText, providerPatch, removeQuestion, takesKey, testAnswerOf, testBlocked, usedByText, type ProviderItem, type ProviderType, plainHttpWarning } from "../../web/src/providersView.js"
+import { ADDABLE_TYPES, pickerOptions, LOCAL_HINTS, LOCAL_URL, changedFields, draftOf, fieldsFor, isProvidersList, keyLine, mergeDraft, needsSetup, newDraft, pickableProviders, providerErrorText, providerPatch, removeQuestion, takesKey, testAnswerOf, testBlocked, usedByText, type ProviderItem, type ProviderType, plainHttpWarning } from "../../web/src/providersView.js"
 
 const config = { enabled: true, keyEnv: "K", baseUrl: "", region: "", profile: "", model: "" }
 const used = { spaces: 0, agents: 0, lead: false }
@@ -115,4 +115,12 @@ test("Test needs an address only for types that take one", () => {
   expect(testBlocked(item("anthropic-compatible", { baseUrl: "https://api.example.com" }))).toBeNull()
   expect(testBlocked(item("local"))).toBe("Add an address to test.")
   expect(testBlocked(item("local", { baseUrl: "http://localhost:11434" }))).toBeNull()
+})
+
+test("Bedrock is hidden until tested: not addable or pickable, but a saved one that is on stays chosen", () => {
+  expect(ADDABLE_TYPES).not.toContain("bedrock")
+  const on = { ...list, providers: list.providers.map((item) => ({ ...item, config: { ...item.config, enabled: true } })) }
+  expect(pickableProviders(on, "claude").map((item) => item.id)).toEqual(["openrouter"])
+  expect(pickerOptions(on, null).map((one) => one.id)).toEqual(["openrouter"])
+  expect(pickerOptions(on, "bedrock")).toEqual([{ id: "openrouter", label: "OpenRouter" }, { id: "bedrock", label: "Amazon Bedrock" }])
 })

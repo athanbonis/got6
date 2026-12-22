@@ -35,6 +35,9 @@ export interface ProvidersList {
 
 export const TYPE_NAMES: Readonly<Record<ProviderType, string>> = { openrouter: "OpenRouter", bedrock: "Amazon Bedrock", "anthropic-compatible": "Anthropic-compatible address", local: "Local server" }
 export const PROVIDER_TYPES: readonly ProviderType[] = ["openrouter", "anthropic-compatible", "local", "bedrock"]
+// Not offered until tried on a real install (owner, 2026-12-20); a saved Bedrock entry still shows, so it can be changed or removed.
+export const providerHidden = (type: ProviderType): boolean => type === "bedrock"
+export const ADDABLE_TYPES: readonly ProviderType[] = PROVIDER_TYPES.filter((type) => !providerHidden(type))
 
 const isType = (value: unknown): value is ProviderType => typeof value === "string" && value in TYPE_NAMES
 
@@ -68,7 +71,7 @@ export const providerErrorText = (code: string): string => PROVIDER_ERROR_TEXT[c
 
 // The providers that are on, when the agent kind can use one.
 export function pickableProviders(list: ProvidersList | null, kind: string): ProviderItem[] {
-  return list !== null && list.kinds.includes(kind) ? list.providers.filter((item) => item.config.enabled) : []
+  return list !== null && list.kinds.includes(kind) ? list.providers.filter((item) => item.config.enabled && !providerHidden(item.type)) : []
 }
 
 export interface PickOption {
@@ -77,13 +80,13 @@ export interface PickOption {
 }
 
 // What a space's picker lists: every entry that is on, and the saved choice too when it is off or gone, named as such, so it
-// never looks like the normal login (a start on it will refuse).
+// never looks like the normal login (a start on it will refuse). A hidden type that is on is kept under its own name.
 export function pickerOptions(list: ProvidersList | null, chosen: string | null): PickOption[] {
   if (list === null) return chosen === null ? [] : [{ id: chosen, label: "Removed API" }]
-  const on = list.providers.filter((item) => item.config.enabled).map((item) => ({ id: item.id, label: item.shown }))
+  const on = list.providers.filter((item) => item.config.enabled && !providerHidden(item.type)).map((item) => ({ id: item.id, label: item.shown }))
   if (chosen === null || on.some((one) => one.id === chosen)) return on
   const saved = list.providers.find((item) => item.id === chosen)
-  return [...on, { id: chosen, label: saved === undefined ? "Removed API" : `${saved.shown} (off)` }]
+  return [...on, { id: chosen, label: saved === undefined ? "Removed API" : saved.config.enabled ? saved.shown : `${saved.shown} (off)` }]
 }
 
 const CONFIG_FIELDS = ["keyEnv", "baseUrl", "region", "profile", "model"] as const

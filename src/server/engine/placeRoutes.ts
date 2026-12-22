@@ -4,7 +4,7 @@ import { placeKey, samePlace, type Place, type PlacePick, type SwitchDone } from
 import { fromLead } from "../core/leadHeader.js"
 import { stringField, stringParam } from "../core/requestParams.js"
 import type { HandoverResult, PlaceSwitch } from "../handover/handover.js"
-import { adapterFor, checkModelId, defaultLabel, effortOption, modelOption, PROVIDER_PLACE, type ProviderType } from "./adapters.js"
+import { adapterFor, checkModelId, defaultLabel, effortOption, modelOption, PROVIDER_PLACE, providerHidden, type ProviderType } from "./adapters.js"
 import type { AgentSettings } from "./agentSettings.js"
 import { effortText, switchedNoteText } from "./agentRoutes.js"
 import type { EngineSnapshot } from "./engine.js"
@@ -92,7 +92,7 @@ export async function placesView(deps: Pick<PlaceDeps, "providers" | "kinds" | "
     }),
   )
   const via = deps.kinds().filter(canProvider).flatMap((kind) =>
-    (deps.providers?.list() ?? []).map((entry): PlaceView => {
+    (deps.providers?.list() ?? []).filter((entry) => !providerHidden(entry.type)).map((entry): PlaceView => {
       const place = PROVIDER_PLACE[entry.type]
       const named = entry.shown !== defaultLabel(entry.type)
       const state: PlaceState = !entry.enabled ? "off" : entry.ready ? "ready" : "not-set-up"

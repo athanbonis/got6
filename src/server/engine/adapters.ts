@@ -41,7 +41,7 @@ import { GROK_HEADLESS, grokLaunch } from "./grok/grokAcp.js"
 import { createModelList, type ModelList } from "./modelList.js"
 import { claudeFamilyOf, loadClaudeModelIds, newestPerFamily } from "./claude/claudeModels.js"
 // The picker's provider places, for engine/placeRoutes.ts.
-export { checkModelId, defaultLabel, PROVIDER_PLACE, type ProviderType } from "./claude/claudeProviders.js"
+export { checkModelId, defaultLabel, PROVIDER_PLACE, providerHidden, type ProviderType } from "./claude/claudeProviders.js"
 
 export interface AgentModels {
   options: readonly ModelOption[]

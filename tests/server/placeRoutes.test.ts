@@ -97,10 +97,21 @@ test("the places: each kind's login, then each provider on the kind that takes o
     ["claude", "Claude login", "ready", "kind"],
     ["codex", "Codex", "signed-out", "kind"],
     ["claude:openrouter", "OpenRouter", "ready", "live"],
-    ["claude:bedrock", "Bedrock", "off", "kind"],
     ["claude:custom", expect.any(String), "off", "kind"],
   ])
   expect(res.body).not.toContain("sk-test")
+})
+
+test("Bedrock is hidden until tested: not a place to switch to, but an agent pinned to it keeps it and can change its model", async () => {
+  await providers.setConfig("bedrock", { enabled: true, region: "us-east-1" })
+  expect(((await app.inject({ method: "GET", url: "/api/places", headers: COOKIE })).json().places as { key: string }[]).map((place) => place.key)).not.toContain("claude:bedrock")
+  const lead = (await app.inject({ method: "GET", url: "/api/lead-desk/engine", headers: COOKIE })).json() as { choices: { provider: string | null }[]; providers: { id: string }[] }
+  expect([lead.choices.some((one) => one.provider === "bedrock"), lead.providers.some((one) => one.id === "bedrock")]).toEqual([false, false])
+  expect((await put(ALPHA, { kind: "claude", provider: "bedrock" })).json()).toMatchObject({ error: "not_ready" })
+  expect(await providers.switchAgent(ALPHA, "bedrock", "anthropic.claude-sonnet")).toBe(true)
+  expect(providers.startFor({ kind: "claude", agent: ALPHA, space: { id: "s1", label: "one" }, lead: false, fresh: false })).toMatchObject({ ok: true, provider: { id: "bedrock" } })
+  expect((await put(ALPHA, { kind: "claude", provider: "bedrock", model: "anthropic.claude-opus" })).json()).toEqual({ done: "same" })
+  expect([providers.startedProvider(ALPHA), providers.agentModel(ALPHA)]).toEqual(["bedrock", "anthropic.claude-opus"])
 })
 
 test("same place: the model and effort apply in the same session, its process ends, and a quiet line says so", async () => {
