@@ -32,21 +32,16 @@ test("the phone slot is the first thing in the right zone, in any state", async 
   expect(await bar(null)).not.toContain("topbar-live")
 })
 
-test("the ring and the preset chip share that one slot, ring first, whatever mounts first", () => {
+test("the preset chip has that slot, and nothing else is drawn in it", () => {
   const app = read("App.tsx")
   expect(app).toContain('live={<span ref={setLiveSlot} className="topbar-live" />}')
-  // The ring is drawn by the app on every page; the preset chip on the Lead page, into the same slot, on every width.
-  expect(app).toContain("<ProgressRing ")
-  expect(app).toContain("slot={liveSlot}")
+  // Only on the Lead page, on every width.
   expect(app).toContain("{leadOpen && <PresetChip slot={liveSlot} ")
-  expect(read("LeadHomePane.tsx")).not.toContain("<ProgressRing")
+  expect(app.split("{liveSlot}")).toHaveLength(2)
   const css = read("phoneLayout.css")
-  expect(rule(css, ".topbar-live .progress-ring")).toContain("order: 1;")
   const chip = read("presets.css")
-  expect(rule(chip, ".ps-chip")).toContain("order: 2;")
-  // No margins: nothing pushes either one to another place.
+  // No margins: nothing pushes it to another place.
   expect(rule(chip, ".ps-chip")).not.toContain("margin")
-  expect(rule(css, ".progress-ring")).not.toContain("margin")
   expect(rule(css, ".topbar-live")).toMatch(/flex: none;/)
 })
 
@@ -54,5 +49,5 @@ test("long titles are cut with an ellipsis and leave room for the right zone", (
   const css = read("phoneLayout.css")
   expect(css).toMatch(/> h1 \{\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;/)
   expect(css).not.toContain("padding-right: 104px")
-  expect(css).toContain("padding-right: calc(152px + var(--usage-room, 0px));")
+  expect(css).toContain("padding-right: calc(108px + var(--usage-room, 0px));")
 })

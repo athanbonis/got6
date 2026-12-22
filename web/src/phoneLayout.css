@@ -277,10 +277,10 @@ label:has(> input:is([type="checkbox"], [type="radio"])) {
 .shell > .channel > .channel-head,
 .shell > * > .channel > .channel-head {
   min-height: 52px;
-  padding-right: calc(152px + var(--usage-room, 0px));
+  padding-right: calc(108px + var(--usage-room, 0px));
 }
 
-/* The title gives way first: it is cut with an ellipsis before the ring, Auto or profile move. */
+/* The title gives way first: it is cut with an ellipsis before the buttons or profile move. */
 :is(.shell > .channel > .channel-head, .shell > * > .channel > .channel-head) > h1 {
   min-width: 0;
   overflow: hidden;
@@ -317,57 +317,17 @@ label:has(> input:is([type="checkbox"], [type="radio"])) {
   right: 7px;
 }
 
-/* Progress of the running jobs, at the far end: one fixed size, so nothing moves as it changes. */
 .topbar-rail {
   display: flex;
   flex: 1;
   min-width: 0;
 }
 
-/* The fixed place of the progress ring and the preset chip: first in the top bar's right zone, on every page. */
+/* The fixed place of the preset chip: first in the top bar's right zone, on every page. */
 .topbar-live {
   display: flex;
   flex: none;
   align-items: center;
-}
-
-/* Whatever mounts first, the ring is directly left of the preset chip; nothing here pushes with auto margins. */
-.topbar-live .progress-ring {
-  order: 1;
-}
-
-.progress-ring {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--tap);
-  height: var(--tap);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 10px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.04em;
-}
-
-/* A count or a tick needs less room: closer to the icons beside it. */
-.progress-ring.short {
-  --ring-inset: 9px;
-  font-size: 13px;
-}
-
-.progress-ring::before {
-  content: "";
-  position: absolute;
-  inset: var(--ring-inset, 7px);
-  border-radius: 50%;
-  background: conic-gradient(var(--working) calc(var(--p) * 1%), color-mix(in srgb, var(--muted) 30%, transparent) 0);
-  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
-  mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
 }
 
 /* Strips that scroll sideways fade on the side that hides more. */

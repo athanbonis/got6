@@ -2,7 +2,6 @@
 .ps-chip {
   display: inline-flex;
   flex: none;
-  order: 2;
   align-items: center;
   gap: 5px;
   height: 28px;

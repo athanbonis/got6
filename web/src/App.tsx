@@ -76,7 +76,6 @@ import { sidebarOrder } from "./spaceGroups.js"
 import { AskLeadContext, LEAD_ASK_EVENT, leadAskFor, NEW_PROJECT_ASK, renameProjectAsk } from "./askLead.js"
 import { useSpaceGroups } from "./useSpaceGroups.js"
 import { renameOutcome } from "./spaceManage.js"
-import { ProgressRing } from "./ProgressRing.js"
 import { TopBar } from "./TopBar.js"
 import { useAppNavigation } from "./useAppNavigation.js"
 import { useAppNotifications } from "./useAppNotifications.js"
@@ -166,7 +165,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
   // Open only while there is something to show.
   const panelsOpen = panelsOpenState && panelsShown(panels.view)
   const [railSlot, setRailSlot] = useState<HTMLDivElement | null>(null)
-  // One place for the progress ring and the Lead's Auto, in every page and state.
+  // The fixed place of the preset chip.
   const [liveSlot, setLiveSlot] = useState<HTMLSpanElement | null>(null)
   const dialogOpen = useRef(false)
   const openSpaceId = useRef<string | null>(null)
@@ -838,11 +837,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
     />
   )
 
-  // The top bar's ring opens that project's messages.
-  const openProgress = (spaceId: string): void => {
-    navigateTo({ view: "space", id: spaceId })
-  }
-
   return (
     <AppProviders openContextMenu={setContextMenu} markUnread={(spaceId, beforeMessageId) => void markUnread(spaceId, beforeMessageId)} myAvatar={myAvatar} presence={state?.presence ?? null}>
       <AskLeadContext.Provider value={sendAsk}>
@@ -868,7 +862,6 @@ export function App({ kept }: { kept?: KeptText } = {}) {
           }
         />
         {leadOpen && <PresetChip slot={liveSlot} modelsFor={modelsOf} effortsFor={effortsOf} spaces={spaces} />}
-        <ProgressRing spaces={spaces} agents={agents} messages={messages} deskId={desk?.id ?? null} slot={liveSlot} onOpen={openProgress} onOpenSpaces={() => navigateTo({ view: "spaces" })} />
         <div className={`shell${details || whatItDid ? " with-details" : ""}${panelsOpen ? " with-drawer" : ""}`}>
           {leadOpen ? (
             <LeadHome

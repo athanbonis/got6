@@ -19,7 +19,7 @@
 
 ### Removed
 
-- The project's Progress tab. Its content now shows in the shell view's project panel, and an old Progress link opens the project's messages. Unskip, and moving steps up or down, went with it, on the server too; the lead can still change the plan.
+- The progress ring in the top bar and the project's Progress tab. The shell view shows each project's progress, with the tab's content in its project panel, and an old Progress link opens the project's messages. Unskip, and moving steps up or down, went with it, on the server too; the lead can still change the plan.
 
 ### Fixed
 

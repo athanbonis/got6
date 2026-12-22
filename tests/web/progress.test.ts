@@ -1,49 +1,6 @@
 import { expect, test } from "vitest"
-import type { Agent, AgentSteps, Message, Space } from "../../src/shared/types.js"
-import { checklistOf, chipText, DONE_LISTED_MS, grewNote, jobGroups, jobStart, minutesText, overviewChips, ringOf, stepLabel, stepPercent } from "../../web/src/progress.js"
-
-const NOW = Date.parse("2026-12-02T15:00:00Z")
-const ago = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString()
-const kinds = { claude: "Claude", codex: "Codex" }
-
-function agent(extra: Partial<Agent> = {}): Agent {
-  return { paneId: "p1", tabId: "t1", workspaceId: "w1", name: "Refunds flow", agentType: "claude", status: "working", sessionId: null, cwd: "C:/x", managed: true, gone: false, subagents: [], usage: null, delegate: false, model: null, avatar: null, ...extra }
-}
-function prompt(paneId: string, minutes: number): Message {
-  return { id: `${paneId}-p${minutes}`, kind: "prompt", workspaceId: "w1", paneId, agentName: "a", agentType: "claude", at: ago(minutes), text: "go", queued: false }
-}
-function reply(paneId: string, minutes: number): Message {
-  return { id: `${paneId}-r${minutes}`, kind: "reply", workspaceId: "w1", paneId, agentName: "a", agentType: "claude", at: ago(minutes), text: "done", transcriptPath: "" }
-}
-function space(id: string, label = id): Space {
-  return { id, label, topic: "" } as Space
-}
-
-test("not jobs: the lead, ended agents, idle agents with no reply since their prompt", () => {
-  const agents = [agent({ paneId: "lead", deskLead: true }), agent({ paneId: "g", gone: true }), agent({ paneId: "i", status: "idle" })]
-  const groups = jobGroups(agents, [prompt("i", 5), reply("i", 20)], kinds, NOW)
-  expect(groups).toEqual({ running: [], recent: [], today: [] })
-})
-
-test("overviewChips: average percent, tick; spaces with no step list or no running job are left out", () => {
-  const agents = [
-    agent({ paneId: "a", workspaceId: "s1", steps: { done: 1, total: 2 } }),
-    agent({ paneId: "b", workspaceId: "s1", steps: { done: 3, total: 4 } }),
-    agent({ paneId: "c", workspaceId: "s2", steps: { done: 4, total: 4 } }),
-    agent({ paneId: "d", workspaceId: "s3" }),
-    agent({ paneId: "e", workspaceId: "s4", status: "idle" }),
-    agent({ paneId: "f", workspaceId: "s5", steps: { done: 1, total: 4 } }),
-    agent({ paneId: "g", workspaceId: "s5" }),
-  ]
-  const groups = jobGroups(agents, [], kinds, NOW)
-  const chips = overviewChips([space("s1", "Settings"), space("s2"), space("s3"), space("s4"), space("s5"), space("desk")], groups, "desk")
-  expect(chips.map((chip) => [chip.spaceId, chipText(chip.progress)])).toEqual([
-    ["s1", "63%"],
-    ["s2", "\u2713"],
-    ["s5", "25%"],
-  ])
-  expect(chips[0].name).toBe("Settings")
-})
+import type { AgentSteps } from "../../src/shared/types.js"
+import { checklistOf, grewNote, minutesText, ringOf, stepLabel, stepPercent } from "../../web/src/progress.js"
 
 test("ringOf: only a working agent with a step list", () => {
   expect(ringOf({ status: "working", steps: { done: 5, total: 8, now: "Writing tests" } })).toEqual({ percent: 63, text: "5/8 \u00b7 Writing tests" })
@@ -54,56 +11,6 @@ test("ringOf: only a working agent with a step list", () => {
   expect(ringOf({ status: "idle", subagents: ["Explore"], steps: { done: 2, total: 8 } })?.percent).toBe(25)
 })
 
-// The strip counts only agents working now; their last step list counts until replaced.
-const stale = { done: 5, total: 9, at: NOW - 60 * 60_000 }
-const strip = (agents: Agent[], messages: Message[]) => overviewChips([space("w1")], jobGroups(agents, messages, kinds, NOW), null)
-
-test("strip: the last list stays visible in a new turn until the agent replaces it", () => {
-  expect(strip([agent({ steps: stale })], [prompt("p1", 5)])[0].progress).toEqual({ kind: "percent", percent: 56 })
-  expect(strip([agent({ steps: { ...stale, at: NOW - 2 * 60_000 } })], [prompt("p1", 5)])[0].progress).toEqual({ kind: "percent", percent: 56 })
-})
-
-test("strip: a space with no step list is not shown", () => {
-  expect(strip([agent()], [prompt("p1", 5)])).toEqual([])
-})
-
-test("strip: turn ended (idle), stopped, errored: no chip", () => {
-  for (const status of ["idle", "blocked", "done", "unknown"] as const) {
-    expect(strip([agent({ status, steps: { ...stale, at: NOW } })], [prompt("p1", 5)])).toEqual([])
-  }
-})
-
-test("strip: a closed agent leaves no chip", () => {
-  expect(strip([agent({ gone: true, steps: { ...stale, at: NOW } })], [prompt("p1", 5)])).toEqual([])
-})
-
-test("an idle agent with working helpers is a running job, flagged helperWorking", () => {
-  const groups = jobGroups([agent({ status: "idle", subagents: ["Explore"] }), agent({ paneId: "w" })], [prompt("p1", 9), reply("p1", 8), prompt("w", 3)], kinds, NOW)
-  expect(groups.running.map((job) => [job.paneId, job.helperWorking])).toEqual([["p1", true], ["w", false]])
-  expect(groups.recent).toEqual([])
-})
-
-test("a new job after a finished one starts fresh; commands and other panes do not count", () => {
-  const command = { ...prompt("p1", 100), command: true } as Message
-  expect(jobStart([command, prompt("p1", 60), reply("p1", 50), prompt("p2", 45), prompt("p1", 5)], "p1")).toBe(NOW - 5 * 60_000)
-  expect(jobStart([command, prompt("p1", 60)], "p1")).toBe(NOW - 60 * 60_000)
-  expect(jobStart([], "p1")).toBeNull()
-})
-test("a working agent is a running job", () => {
-  const groups = jobGroups([agent()], [prompt("p1", 14)], kinds, NOW)
-  expect(groups.running).toHaveLength(1)
-  expect(groups.running[0].kind).toBe("Claude")
-})
-test("finished jobs are listed for an hour, then count under Done today", () => {
-  const agents = [agent({ paneId: "a", status: "idle" }), agent({ paneId: "b", status: "idle" }), agent({ paneId: "c", status: "idle" })]
-  const messages = [prompt("a", 30), reply("a", 10), prompt("b", 200), reply("b", DONE_LISTED_MS / 60_000 + 5), prompt("c", 60 * 24 * 3), reply("c", 60 * 24 * 3 - 5)]
-  const groups = jobGroups(agents, messages, kinds, NOW)
-  expect(groups.recent.map((job) => job.paneId)).toEqual(["a"])
-  expect(groups.today.map((job) => job.paneId)).toEqual(["b"])
-})
-test("strip: a new session without a list shows no chip", () => {
-  expect(strip([agent({ sessionId: "s2" })], [prompt("p1", 5)])).toEqual([])
-})
 test("stepPercent: whole percent, null without a list", () => {
   const steps: AgentSteps = { done: 5, total: 11 }
   expect(stepPercent(steps)).toBe(45)

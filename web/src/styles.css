@@ -211,7 +211,7 @@ textarea {
   overflow: hidden;
 }
 
-/* Spaces button, progress ring, Auto, usage rings (wide windows), profile. Above the shell so its menus cover it. */
+/* Spaces button, preset chip, usage rings (wide windows), profile. Above the shell so its menus cover it. */
 .topbar {
   position: relative;
   z-index: 8;
