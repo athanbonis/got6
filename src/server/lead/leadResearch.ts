@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import path from "node:path"
 import { priceOfAlias } from "../../shared/prices.js"
-import { MORE_USD, NO_SPEND, budgetText, builderTask, capReached, capText, decideResearch, liveStep, notesFile, notesUpdatedTask, researchPrompt, settleTurn, topicOf, type ResearchBudget, type ResearchEnd, type ResearchModelChoice, type ResearchSetting, type ResearchView } from "../../shared/research.js"
+import { MAX_NOTES_INLINE, MORE_USD, NO_SPEND, budgetText, builderTask, capReached, capText, decideResearch, liveStep, notesFile, notesUpdatedTask, researchPrompt, resumeResearchPrompt, settleTurn, topicOf, type ResearchBudget, type ResearchEnd, type ResearchModelChoice, type ResearchSetting, type ResearchView } from "../../shared/research.js"
 import type { EngineEvent } from "../engine/engineEvents.js"
 import type { EngineSnapshot } from "../engine/engine.js"
 import { checkStartAgentInput, type LeadAgentResult, type StartAgentInput } from "./leadAgents.js"
@@ -50,8 +50,16 @@ export interface LeadResearch {
   arm(budget: ResearchBudget | null): Promise<void>
   setDefault(budget: ResearchBudget): Promise<void>
   views(): ResearchView[]
+  // This agent's notes are not with the builder yet, so it is not ended to free a slot.
+  holds(paneId: string): boolean
   armed(): ResearchBudget | null
   budget(): ResearchBudget
+}
+
+// Whether a run still needs its research agent: still researching, or on a "$1 more" the builder has not heard about.
+// Once the notes are read for the builder it may go, so a full limit can free it for the builder's own start.
+export function researcherHeld(run: Pick<ResearchRun, "phase" | "more">): boolean {
+  return run.phase === "researching" || (run.phase === "building" && run.more)
 }
 
 // The held start as start_agent arguments, so it is checked again when read back from disk.
@@ -136,13 +144,15 @@ export function createLeadResearch(deps: LeadResearchDeps): LeadResearch {
       const text = file === null ? null : await deps.readNotes(file).catch(() => null)
       const spent = settled(run)
       // Recorded before the start, so a restart or a second event never starts it again.
-      const marked = await update(id, (one) => ({ ...one, phase: "building", end, endedAt: now(), notes: file, spent }))
+      const marked = await update(id, (one) => ({ ...one, phase: "building", end, endedAt: now(), notes: file, saved: kept(text) ?? one.saved, spent }))
       if (marked === undefined) return
       await startBuilder(marked, file === null ? null : { path: file, text, partial: end !== "done" })
     } finally {
       busy.delete(id)
     }
   }
+
+  const kept = (text: string | null): string | null => (text === null ? null : text.slice(0, MAX_NOTES_INLINE))
 
   // A "$1 more" ended: the builder hears the notes changed.
   const finishMore = async (id: string, stopped: boolean): Promise<void> => {
@@ -152,8 +162,9 @@ export function createLeadResearch(deps: LeadResearchDeps): LeadResearch {
       const run = byId(id)
       if (run === undefined || !run.more || run.researcher === null) return
       if (stopped) await deps.stop(run.researcher).catch(() => false)
-      await update(id, (one) => ({ ...one, more: false, end: stopped ? "cap" : "done", endedAt: now(), spent: settled(one) }))
       const file = notesPath(run)
+      const text = file === null ? null : await deps.readNotes(file).catch(() => null)
+      await update(id, (one) => ({ ...one, more: false, end: stopped ? "cap" : "done", endedAt: now(), notes: file ?? one.notes, saved: kept(text) ?? one.saved, spent: settled(one) }))
       if (run.builder !== null && file !== null) await deps.sendTask({ agent: run.builder.paneId, space: null, text: notesUpdatedTask(file), workspaceId: run.spaceId, followUp: true }).catch(() => undefined)
     } finally {
       busy.delete(id)
@@ -187,7 +198,7 @@ export function createLeadResearch(deps: LeadResearchDeps): LeadResearch {
     const model = decision.budget.model !== null && choices.some((one) => one.id === decision.budget.model) ? decision.budget.model : (choices[0]?.id ?? null)
     const budget = { ...decision.budget, model }
     const topic = input.topic ?? topicOf(input.title ?? input.task)
-    const run: ResearchRun = { id: randomUUID(), at: now(), spaceId: space.id, spaceLabel: space.label, topic, held: heldArgs(input), budget, by: decision.kind === "run" ? decision.by : "preset", phase: "asked", end: null, kind: place.kind, login: place.provider === null, researcher: null, builder: null, startedAt: null, endedAt: null, capUsd: budget.usd, clockFrom: null, spent: NO_SPEND, notes: null, more: false, error: null }
+    const run: ResearchRun = { id: randomUUID(), at: now(), spaceId: space.id, spaceLabel: space.label, topic, held: heldArgs(input), budget, by: decision.kind === "run" ? decision.by : "preset", phase: "asked", end: null, kind: place.kind, login: place.provider === null, researcher: null, builder: null, startedAt: null, endedAt: null, capUsd: budget.usd, clockFrom: null, spent: NO_SPEND, notes: null, saved: null, more: false, error: null }
     // The switch is for one task: taken off as this start takes it.
     await deps.store.change((one) => ({ ...one, armed: decision.kind === "run" && decision.by === "owner" ? null : one.armed, runs: [...one.runs, run] }))
     deps.changed?.()
@@ -270,17 +281,31 @@ export function createLeadResearch(deps: LeadResearchDeps): LeadResearch {
       const run = byId(id)
       if (run === undefined) return { ok: false, error: "not_found" }
       if (run.phase !== "building" || run.more || (run.end !== "cap" && run.end !== "time") || run.researcher === null) return { ok: false, error: "changed" }
+      const snapshot = deps.current()
+      if (snapshot === null) return { ok: false, error: "failed", text: "Got6 can't see the agents right now." }
+      const agent = run.researcher
+      const here = snapshot.agents.some((one) => one.paneId === agent.paneId && one.name === agent.name)
       busy.add(id)
       try {
         const at = now()
         const next = await update(id, (one) => ({ ...one, more: true, capUsd: Math.round((one.capUsd + MORE_USD) * 100) / 100, clockFrom: at, endedAt: null }))
         if (next === undefined) return { ok: false, error: "not_found" }
-        const file = next.notes ?? notesFile(next.topic)
-        const sent = await deps.sendTask({ agent: next.researcher?.paneId ?? "", space: null, text: `You have ${capText(MORE_USD, next.budget.model, next.login)} more and ${next.budget.minutes} minutes. Go on with the research and update ${file} as you go; the builder already started from it and is told when you end.`, workspaceId: next.spaceId, followUp: true })
-        if (!sent.ok) {
+        const failed = async (text: string): Promise<ChoiceOutcome> => {
           await update(id, (one) => ({ ...one, more: false, capUsd: run.capUsd, clockFrom: run.clockFrom, endedAt: run.endedAt }))
-          return { ok: false, error: "failed", text: sent.error }
+          return { ok: false, error: "failed", text }
         }
+        const extra = capText(MORE_USD, next.budget.model, next.login)
+        if (here) {
+          const file = next.notes ?? notesFile(next.topic)
+          const sent = await deps.sendTask({ agent: agent.paneId, space: null, text: `You have ${extra} more and ${next.budget.minutes} minutes. Go on with the research and update ${file} as you go; the builder already started from it and is told when you end.`, workspaceId: next.spaceId, followUp: true })
+          return sent.ok ? { ok: true } : failed(sent.error)
+        }
+        // Its agent was ended: a fresh quiet one goes on from the notes. Its folder's file is the notes file from now on.
+        const text = (next.notes === null ? null : await deps.readNotes(next.notes).catch(() => null)) ?? next.saved
+        const task = resumeResearchPrompt(heldInput(next)?.task ?? next.topic, next.topic, next.budget, extra, kept(text))
+        const started = await deps.start({ space: next.spaceLabel, task, name: null, kind: next.kind, model: next.budget.model, effort: null, role: "quiet", title: `research ${next.topic}` }, snapshot)
+        if (!started.ok || started.started === undefined) return failed(started.ok ? "It may have started; call status." : started.error)
+        await update(id, (one) => ({ ...one, researcher: started.started ?? null, notes: null, saved: kept(text) }))
         return { ok: true }
       } finally {
         busy.delete(id)
@@ -309,10 +334,11 @@ export function createLeadResearch(deps: LeadResearchDeps): LeadResearch {
         at: run.at,
         startedAt: run.startedAt,
         endedAt: run.endedAt,
-        notes: run.notes ?? (run.phase === "researching" ? notesPath(run) : null),
+        notes: run.notes ?? (run.phase === "researching" || run.more ? notesPath(run) : null),
         more: run.more,
         error: run.error,
       })),
+    holds: (paneId) => runs().some((run) => run.researcher?.paneId === paneId && researcherHeld(run)),
     armed: () => deps.store.data().armed,
     budget: () => deps.store.data().budget,
   }

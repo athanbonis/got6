@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify"
 import { isRecord } from "../../shared/guards.js"
 import { samePlace, type PlacePick } from "../../shared/place.js"
 import { BUILT_IN_IDS, MAX_PRESETS, cleanName, isBuiltInId, newPresetId, parseRoles, targetFor, type Preset, type PresetsState } from "../../shared/presets.js"
+import { parseSetting, researchModes } from "../../shared/research.js"
 import { DEFAULT_ROLE, type Role } from "../../shared/roleModels.js"
 import { fromLead } from "../core/leadHeader.js"
 import { stringParam } from "../core/requestParams.js"
@@ -120,24 +121,27 @@ export function registerPresetRoutes(app: FastifyInstance, deps: PresetDeps): vo
     return reply.code(201).send({ id })
   })
 
-  // An edit: {name?, roles?}; a built-in keeps its name. In use: its agents move once idle.
+  // An edit: {name?, roles?, research?}; a built-in keeps its name. Roles in use: its agents move once idle.
   app.put("/api/presets/:id", { bodyLimit: BODY_LIMIT }, async (request, reply) => {
     if (fromLead(request)) return reply.code(403).send({ error: "forbidden" })
     const id = stringParam(request, "id")
     const body = isRecord(request.body) ? request.body : {}
     const name = body.name === undefined ? undefined : cleanName(body.name)
     const roles = body.roles === undefined ? undefined : parseRoles(body.roles)
-    if (name === null || roles === null) return reply.code(400).send({ error: "bad_value" })
+    const research = body.research === undefined ? undefined : parseSetting(body.research)
+    if (name === null || roles === null || (body.research !== undefined && (research === undefined || !researchModes(id).includes(research.mode)))) return reply.code(400).send({ error: "bad_value" })
     return deps.withFreshSnapshot(reply, async (fresh) => {
       const was = store.all().find((one) => one.id === id)
       if (was === undefined) return reply.code(404).send({ error: "not_found" })
-      const next: Preset = { ...was, ...(name === undefined || was.builtIn ? {} : { name }), ...(roles === undefined ? {} : { roles }) }
+      const next: Preset = { ...was, ...(name === undefined || was.builtIn ? {} : { name }), ...(roles === undefined ? {} : { roles }), ...(research === undefined ? {} : { research }) }
       try {
         await store.change((state) => ({ ...state, saved: state.saved.some((one) => one.id === id) ? state.saved.map((one) => (one.id === id ? next : one)) : [...state.saved, next] }))
       } catch {
         return reply.code(500).send({ error: "save_failed" })
       }
-      const moved = inUse(store.state(), id) ? await moveAgents(fresh, (_agent, presetId) => presetId === id) : { now: 0, queued: 0, kept: [] }
+      // Research alone moves nobody: no agent's own pick is reset for it.
+      const researchOnly = research !== undefined && name === undefined && roles === undefined
+      const moved = !researchOnly && inUse(store.state(), id) ? await moveAgents(fresh, (_agent, presetId) => presetId === id) : { now: 0, queued: 0, kept: [] }
       return reply.send({ moved })
     })
   })

@@ -1,6 +1,7 @@
 import { isRecord } from "../../src/shared/guards.js"
 import type { PlacePick } from "../../src/shared/place.js"
 import type { Preset, PresetPick } from "../../src/shared/presets.js"
+import type { ResearchSetting } from "../../src/shared/research.js"
 import type { Role } from "../../src/shared/roleModels.js"
 import { apiFetch } from "./apiFetch.js"
 
@@ -71,5 +72,5 @@ async function call(method: string, url: string, body?: unknown): Promise<Preset
 export const switchPreset = (id: string): Promise<PresetResult> => call("PUT", "/api/presets/active", { id })
 export const setProjectPreset = (spaceId: string, id: string | null): Promise<PresetResult> => call("PUT", `/api/spaces/${encodeURIComponent(spaceId)}/preset`, { id })
 export const createPreset = (name: string, roles: Record<Role, PresetPick>): Promise<PresetResult> => call("POST", "/api/presets", { name, roles })
-export const savePreset = (id: string, change: { name?: string; roles?: Record<Role, PresetPick> }): Promise<PresetResult> => call("PUT", `/api/presets/${encodeURIComponent(id)}`, change)
+export const savePreset = (id: string, change: { name?: string; roles?: Record<Role, PresetPick>; research?: ResearchSetting }): Promise<PresetResult> => call("PUT", `/api/presets/${encodeURIComponent(id)}`, change)
 export const removePreset = (id: string): Promise<PresetResult> => call("DELETE", `/api/presets/${encodeURIComponent(id)}`)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { priceOfAlias } from "../../src/shared/prices.js"
-import { DEFAULT_BUDGET, MAX_NOTES_INLINE, builderTask, capReached, capText, decideResearch, notesFile, parseBudget, presetResearch, settleTurn, tokensPerUsd } from "../../src/shared/research.js"
+import { DEFAULT_BUDGET, MAX_NOTES_INLINE, builderTask, capReached, capText, decideResearch, notesFile, parseBudget, presetResearch, researchModes, resumeResearchPrompt, settleTurn, tokensPerUsd } from "../../src/shared/research.js"
 
 const budget = { ...DEFAULT_BUDGET, model: "sonnet" }
 
@@ -79,5 +79,27 @@ describe("parseBudget", () => {
     expect(parseBudget({ usd: 0, minutes: 20, model: null })).toBeNull()
     expect(parseBudget({ usd: 1, minutes: 1.5, model: null })).toBeNull()
     expect(parseBudget({ usd: 1, minutes: 10, model: "bad name with spaces" })).toBeNull()
+  })
+})
+
+describe("a preset's own research setting", () => {
+  const own = { mode: "suggest" as const, budget: { usd: 5, minutes: 5, model: "haiku" } }
+
+  it("wins over the built-in default", () => {
+    expect(presetResearch("deep", own, budget)).toEqual(own)
+    expect(presetResearch("my-own", { ...own, mode: "on" }, budget).mode).toBe("on")
+  })
+
+  it("never suggests in Thrifty", () => {
+    expect(researchModes("thrifty")).toEqual(["off", "on"])
+    expect(researchModes("standard")).toEqual(["off", "suggest", "on"])
+    expect(presetResearch("thrifty", own, budget).mode).toBe("off")
+    expect(presetResearch("thrifty", { ...own, mode: "on" }, budget).mode).toBe("on")
+  })
+
+  it("a fresh researcher reads the notes and extends them", () => {
+    const prompt = resumeResearchPrompt("Add saved carts", "saved carts", budget, "$1", "- keep 30 days")
+    expect(prompt).toContain("- keep 30 days")
+    expect(prompt).toContain(notesFile("saved carts"))
   })
 })

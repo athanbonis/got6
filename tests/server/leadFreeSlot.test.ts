@@ -16,6 +16,7 @@ const facts = (name: string, change: Partial<FreeFacts> = {}): FreeFacts => ({ n
 test("each reason keeps an agent; only idle, quiet and long-idle ones may be freed", () => {
   expect(keepReason(facts("a"), NOW)).toBeNull()
   expect(keepReason(facts("a", { mine: true }), NOW)).toBe("marked mine")
+  expect(keepReason(facts("a", { researching: true }), NOW)).toBe("researching; the builder doesn't have its notes yet")
   expect(keepReason(facts("a", { sharesTab: true }), NOW)).toBe("shares its tab")
   expect(keepReason(facts("a", { idle: false }), NOW)).toBe("working")
   expect(keepReason(facts("a", { needsOwner: "blocked" }), NOW)).toBe("needs the owner (blocked)")
@@ -63,7 +64,7 @@ const SNAP: EngineSnapshot = {
 
 type Wait = ReturnType<NonNullable<LeadAgentsDeps["waitFacts"]>>
 
-function setup(options: { wait?: (paneId: string) => Partial<Wait>; finished?: string[]; notes?: (paneId: string) => string | null; mine?: string[]; firsts?: string[]; names?: string[] } = {}) {
+function setup(options: { wait?: (paneId: string) => Partial<Wait>; finished?: string[]; notes?: (paneId: string) => string | null; mine?: string[]; firsts?: string[]; names?: string[]; researching?: string[] } = {}) {
   // Started 10 hours ago; last messages one hour apart, p1 the oldest.
   let started: LeadStarted[] = NAMES.map((name, index) => ({ paneId: `p${index + 1}`, workspaceId: "w1", name, at: new Date(NOW - 10 * HOUR).toISOString() }))
   const ends: EndInput[] = []
@@ -76,6 +77,7 @@ function setup(options: { wait?: (paneId: string) => Partial<Wait>; finished?: s
     forgetStarted: async (ids) => void (started = started.filter((entry) => !ids.includes(entry.paneId))),
     isMine: (agent) => options.mine?.includes(agent.paneId) === true,
     isIdle: () => true,
+    researching: (paneId) => options.researching?.includes(paneId) === true,
     limiter: createSendLimiter(() => NOW),
     startable: () => ["claude"],
     route: async (_method, _url, body) => {
@@ -190,4 +192,10 @@ test("the shown name follows the plan title unless named explicitly", async () =
   const again = setup({ finished: ["p1"], names })
   await again.agents.start({ space: "payments", task: "Wire up the checkout page", title: "Checkout page", name: "mine-explicit", kind: null }, SNAP)
   expect(names[1]).toBe("mine-explicit")
+})
+
+test("a research agent whose notes aren't handed over is never the one freed", async () => {
+  const { agents, ends } = setup({ researching: ["p1"] })
+  expect((await agents.start(START, SNAP)).ok).toBe(true)
+  expect(ends.map((end) => end.paneId)).toEqual(["p2"])
 })

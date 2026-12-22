@@ -150,9 +150,11 @@ function BudgetSheet({ research, page, start, opener, onClose }: { research: Res
         )}
         <p className="muted small mp-foot">At the cap it stops, and the builder starts from what it found.</p>
         <div className="mp-actions rf-actions">
-          <button type="button" className="link small" onClick={keep}>
-            Make this the default
-          </button>
+          {page.limited !== true && (
+            <button type="button" className="link small" onClick={keep}>
+              Make this the default
+            </button>
+          )}
           <button type="button" className="btn primary" onClick={done}>
             Done
           </button>

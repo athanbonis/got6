@@ -2,6 +2,7 @@
 // server/presets/presetStore.ts, the routes server/presets/presetRoutes.ts. Agent-neutral: kinds, providers and ids are names.
 // Order that wins for an agent: the project's preset > the Got6 preset > the kind's own default. A switch resets an agent's own pick.
 
+import { parseSetting, type ResearchSetting } from "./research.js"
 import { ROLES, ROLE_LABELS, type Role, type RoleModels } from "./roleModels.js"
 
 // kind null: whatever kind the start picks (a choice from before presets, which named no kind). null model or effort: the default.
@@ -20,6 +21,8 @@ export interface Preset {
   roles: Record<Role, PresetPick>
   // A built-in that differs from how it came (shown in lists only; never stored).
   edited?: boolean
+  // What it does about Research first, when the owner set it; absent: the preset's own default (research.ts presetResearch).
+  research?: ResearchSetting
 }
 
 export interface PresetsState {
@@ -99,7 +102,8 @@ function parsePreset(raw: unknown): Preset | null {
   const roles = parseRoles(found.roles)
   if (!isPresetId(found.id) || name === null || roles === null) return null
   const what = cleanText(found.what, 200) ?? ""
-  return { id: found.id, name, what, builtIn: isBuiltInId(found.id), roles }
+  const research = parseSetting(found.research)
+  return { id: found.id, name, what, builtIn: isBuiltInId(found.id), roles, ...(research === undefined ? {} : { research }) }
 }
 
 // presets.json as stored; anything odd is dropped, never an error. active falls back to "standard".
@@ -125,7 +129,7 @@ export function allPresets(state: PresetsState, builtIns: Record<BuiltInId, Reco
     const stock: Preset = { id, ...BUILT_IN_TEXT[id], builtIn: true, roles: builtIns[id] }
     const saved = state.saved.find((one) => one.id === id)
     if (!saved) return stock
-    const edited = saved.name !== stock.name || saved.what !== stock.what || ROLES.some((role) => !samePick(saved.roles[role], stock.roles[role]))
+    const edited = saved.name !== stock.name || saved.what !== stock.what || saved.research !== undefined || ROLES.some((role) => !samePick(saved.roles[role], stock.roles[role]))
     return { ...saved, edited }
   })
   return [...own, ...state.saved.filter((one) => !one.builtIn)]

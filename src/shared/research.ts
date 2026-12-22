@@ -27,12 +27,18 @@ const MAX_USD = 50
 const MAX_MINUTES = 120
 
 // Built-in presets: Thrifty never offers it (spend less), Standard offers it for new features, Deep runs it for them.
-// An own preset is off unless it says otherwise. The owner can always turn it on per task.
+// An own preset is off unless it says otherwise. own: what the owner set for this preset. The owner can always turn it
+// on per task.
 export function presetResearch(presetId: string, own: ResearchSetting | undefined, budget: ResearchBudget): ResearchSetting {
-  if (own !== undefined) return own
+  if (own !== undefined) return researchModes(presetId).includes(own.mode) ? own : { ...own, mode: "off" }
   if (presetId === "standard") return { mode: "suggest", budget }
   if (presetId === "deep") return { mode: "on", budget: { usd: 2, minutes: 20, model: budget.model } }
   return { mode: "off", budget }
+}
+
+// What a preset's row can be set to: Thrifty never suggests.
+export function researchModes(presetId: string): readonly ResearchMode[] {
+  return presetId === "thrifty" ? ["off", "on"] : ["off", "suggest", "on"]
 }
 
 export type ResearchDecision = { kind: "run"; budget: ResearchBudget; by: "owner" | "preset" } | { kind: "ask"; budget: ResearchBudget } | { kind: "none" }
@@ -175,6 +181,19 @@ export function builderTask(task: string, notes: { path: string; text: string | 
   return `${task}\n\nRead these first. ${head}, from ${notes.path}:\n\n${text.trim()}`
 }
 
+// The first message of a research agent that takes over from one that is gone ("$1 more"): the notes go on.
+export function resumeResearchPrompt(task: string, topic: string, budget: ResearchBudget, capLine: string, notes: string | null): string {
+  const file = notesFile(topic)
+  const before = notes === null || notes.trim() === "" ? `No notes were kept from the earlier research; write them to ${file} (create the folder).` : `An earlier research agent wrote the notes below. Read them, put them in ${file} in your folder (create it, or keep the file if it is already there) and extend it.\n\n${notes.trim()}`
+  return [
+    `Go on with the research for a task another agent is building. Topic: ${topic}.`,
+    `The task:\n${task}`,
+    before,
+    `Look for more sources (web search, docs, public code). Don't write any code or change anything but the notes file. Update it after each source you read.`,
+    `You have about ${capLine} and ${budget.minutes} minutes. The builder already started and is told when you end. End with one line saying the notes are written.`,
+  ].join("\n\n")
+}
+
 export const notesUpdatedTask = (path: string): string => `The research notes were updated with more sources: ${path}. Read the new parts and adjust if they change your plan.`
 
 // Run phases: asked (the lead's one-tap card), researching, done, capped (stopped at the cap or the time),
@@ -218,8 +237,10 @@ export interface ResearchState {
   budget: ResearchBudget
   models: ResearchModelChoice[]
   login: boolean
-  // What the Got6 preset does about research, for the preset sheet.
+  // What each preset does about research, by preset id.
   presets: Record<string, ResearchSetting>
+  // A Lead only device: no file paths, no preset settings, and the default cap stays as it is.
+  limited?: boolean
 }
 
 // "On for new features · ≤ $2.00 · 20 min"

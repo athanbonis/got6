@@ -764,7 +764,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
             ? {
                 research: {
                   store: deps.research,
-                  setting: (spaceId: string, budget: ResearchBudget) => presetResearch(deps.presets?.presetFor(spaceId).id ?? "standard", undefined, budget),
+                  setting: (spaceId: string, budget: ResearchBudget) => {
+                    const preset = deps.presets?.presetFor(spaceId)
+                    return presetResearch(preset?.id ?? "standard", preset?.research, budget)
+                  },
                   place: (spaceId: string, asked: string | null) => {
                     const startable = SUPPORTED_AGENT_TYPES.filter((kind) => adapterFor(kind)?.available?.() !== false)
                     const pick = deps.presets?.presetFor(spaceId).roles.builder
@@ -1628,6 +1631,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   poller.onTick?.((snapshot) => placeSwitches.check(snapshot))
   registerResearchRoutes(app, {
     research: () => leadRuntime?.research ?? null,
+    leadOnly: deviceGate ? (request) => deviceGate.leadOnly(request) : undefined,
     home: () => {
       const pick = deps.presets?.presetFor(null).roles.builder
       const kind = pick?.kind ?? SUPPORTED_AGENT_TYPES.find((one) => adapterFor(one)?.available?.() !== false) ?? null
@@ -1635,7 +1639,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     },
     presets: () => {
       const budget = leadRuntime?.research?.budget() ?? DEFAULT_BUDGET
-      return Object.fromEntries((deps.presets?.all() ?? []).map((preset) => [preset.id, presetResearch(preset.id, undefined, budget)]))
+      return Object.fromEntries((deps.presets?.all() ?? []).map((preset) => [preset.id, presetResearch(preset.id, preset.research, budget)]))
     },
   })
   registerHandoverRoutes(app, { poller, withFreshSnapshot, handovers, notebooks, spaceHomes, isMine: (agent) => settings.mine(agent) })

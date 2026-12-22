@@ -13,8 +13,8 @@ import { PlacePickerSheet } from "./PlacePickerSheet.js"
 import { createPreset, loadPresets, removePreset, savePreset, switchPreset, type PresetResult, type PresetsView } from "./presetApi.js"
 import { presetCostText } from "./presetCost.js"
 import { loadResearch, type ResearchPage } from "./researchApi.js"
-import { modelName } from "./researchView.js"
-import { settingText } from "../../src/shared/research.js"
+import { modelName, usdChip } from "./researchView.js"
+import { MINUTE_CHOICES, USD_CHOICES, presetResearch, researchModes, settingText, type ResearchMode, type ResearchSetting } from "../../src/shared/research.js"
 import { changedRoles, footText, movedText, pickLine, pickerStart, someNames, type Labels } from "./presetText.js"
 import "./presets.css"
 
@@ -71,31 +71,91 @@ export function PresetChip({ slot, ...props }: PresetSheetProps & { slot: HTMLEl
   )
 }
 
-type Step = { at: "list" } | { at: "role"; preset: Preset; role: Role } | { at: "confirm"; to: Preset } | { at: "new" } | { at: "rename"; preset: Preset }
+type Step = { at: "list" } | { at: "role"; preset: Preset; role: Role } | { at: "research"; preset: Preset } | { at: "confirm"; to: Preset } | { at: "new" } | { at: "rename"; preset: Preset }
 
-// What the preset does about Research first; read-only here (shared/research.ts presetResearch).
-function ResearchLine({ preset, from, research }: { preset: Preset; from: Preset | undefined; research: ResearchPage }) {
-  const textOf = (id: string): string | null => {
-    const setting = research.presets[id]
-    return setting === undefined ? null : settingText(setting, modelName(research.models, setting.budget.model ?? research.budget.model), research.login)
+// What the preset does about Research first: its own setting, else its default (shared/research.ts presetResearch).
+const researchOf = (preset: Preset, research: ResearchPage): ResearchSetting => presetResearch(preset.id, preset.research, research.budget)
+
+// onEdit: a tap changes it; without it the line only reads (the switch's confirm).
+function ResearchLine({ preset, from, research, onEdit }: { preset: Preset; from: Preset | undefined; research: ResearchPage; onEdit?: () => void }) {
+  const textOf = (one: Preset): string => {
+    const setting = researchOf(one, research)
+    return settingText(setting, modelName(research.models, setting.budget.model ?? research.budget.model), research.login)
   }
-  const text = textOf(preset.id)
-  if (text === null) return null
-  const was = from === undefined ? null : textOf(from.id)
+  const text = textOf(preset)
+  const was = from === undefined ? null : textOf(from)
   const changed = was !== null && was !== text
   return (
     <div className="ps-role">
       <dt>Research first</dt>
       <dd>
         {changed && <span className="ps-was">{was} → </span>}
-        <span className={changed ? "ps-new" : undefined}>{text}</span>
+        {onEdit === undefined ? (
+          <span className={changed ? "ps-new" : undefined}>{text}</span>
+        ) : (
+          <button type="button" className="mp-head-chip ps-role-chip ps-research-chip" aria-label={`Research first in ${preset.name}: ${text}. Change`} onClick={onEdit}>
+            <span>{text}</span>
+            <Caret />
+          </button>
+        )}
         <span className="muted small ps-research-note"> Small fixes never.</span>
       </dd>
     </div>
   )
 }
 
-function RoleLines({ preset, from, labels, onRole }: { preset: Preset; from?: Preset; labels: Labels; onRole?: (role: Role) => void }) {
+const MODE_LABELS: Record<ResearchMode, string> = { off: "Off", suggest: "Lead suggests", on: "On" }
+
+function ResearchChips<T extends string | number | null>({ label, items, on, text, pick }: { label: string; items: readonly T[]; on: T; text: (item: T) => string; pick: (item: T) => void }) {
+  return (
+    <section className="mp-section">
+      <h3 className="mp-label">{label}</h3>
+      <div className="mp-chips mp-seg">
+        {items.map((item) => (
+          <button key={String(item)} type="button" className={`mp-chip${item === on ? " on" : ""}`} aria-pressed={item === on} onClick={() => pick(item)}>
+            <span>{text(item)}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function ResearchSettingSheet({ preset, research, opener, sending, status, onSave, onClose }: { preset: Preset; research: ResearchPage; opener: React.RefObject<HTMLElement | null>; sending: boolean; status: string | null; onSave: (setting: ResearchSetting) => void; onClose: () => void }) {
+  const [setting, setSetting] = useState(() => {
+    const now = researchOf(preset, research)
+    return { ...now, budget: { ...now.budget, model: now.budget.model ?? research.budget.model } }
+  })
+  const budget = setting.budget
+  const set = (change: Partial<ResearchSetting["budget"]>): void => setSetting({ ...setting, budget: { ...budget, ...change } })
+  return (
+    <BottomSheet label={`Research first in ${preset.name}`} title={<><b>Research first</b> <span className="muted">in {preset.name}</span></>} opener={opener} onClose={onClose}>
+      <div className="mp-sheet">
+        <ResearchChips label="For new features" items={researchModes(preset.id)} on={setting.mode} text={(mode) => MODE_LABELS[mode]} pick={(mode) => setSetting({ ...setting, mode })} />
+        {setting.mode !== "off" && (
+          <>
+            <ResearchChips label="Spend cap" items={USD_CHOICES} on={budget.usd as (typeof USD_CHOICES)[number]} text={usdChip} pick={(usd) => set({ usd })} />
+            <ResearchChips label="Time limit" items={MINUTE_CHOICES} on={budget.minutes as (typeof MINUTE_CHOICES)[number]} text={(n) => `${n} min`} pick={(minutes) => set({ minutes })} />
+            {research.models.length > 0 && <ResearchChips label="Model" items={research.models.map((one) => one.id)} on={budget.model} text={(id) => modelName(research.models, id)} pick={(model) => set({ model })} />}
+          </>
+        )}
+        <p className="muted small mp-foot">Small fixes never. You can still turn it on per task.</p>
+        {status !== null && (
+          <p className="mp-foot small" role="status">
+            {status}
+          </p>
+        )}
+        <div className="mp-actions">
+          <button type="button" className="btn primary" disabled={sending} onClick={() => onSave(setting)}>
+            Save
+          </button>
+        </div>
+      </div>
+    </BottomSheet>
+  )
+}
+
+function RoleLines({ preset, from, labels, onRole, onResearch }: { preset: Preset; from?: Preset; labels: Labels; onRole?: (role: Role) => void; onResearch?: () => void }) {
   const changed = from === undefined ? [] : changedRoles(from, preset)
   return (
     <dl className="ps-roles">
@@ -116,7 +176,7 @@ function RoleLines({ preset, from, labels, onRole }: { preset: Preset; from?: Pr
           </dd>
         </div>
       ))}
-      {labels.research != null && <ResearchLine preset={preset} from={from} research={labels.research} />}
+      {labels.research != null && <ResearchLine preset={preset} from={from} research={labels.research} onEdit={onResearch} />}
     </dl>
   )
 }
@@ -180,6 +240,11 @@ function PresetSheet({ view, modelsFor, effortsFor, spaces, opener, onChanged, o
     )
   }
 
+  if (step.at === "research" && research !== null) {
+    const { preset } = step
+    return <ResearchSettingSheet preset={preset} research={research} opener={opener} sending={sending} status={status} onSave={(setting) => void run(() => savePreset(preset.id, { research: setting }), () => (setStatus(`Saved into ${preset.name}.`), setStep({ at: "list" })))} onClose={() => setStep({ at: "list" })} />
+  }
+
   if (step.at === "confirm" && now !== undefined) {
     const to = step.to
     const own = view.ownPicks.filter((agent) => view.projects[agent.workspaceId] === undefined)
@@ -231,7 +296,7 @@ function PresetSheet({ view, modelsFor, effortsFor, spaces, opener, onChanged, o
         </button>
         {on && (
           <>
-            <RoleLines preset={preset} labels={labels} onRole={(role) => (setStatus(null), setStep({ at: "role", preset, role }))} />
+            <RoleLines preset={preset} labels={labels} onRole={(role) => (setStatus(null), setStep({ at: "role", preset, role }))} onResearch={() => (setStatus(null), setStep({ at: "research", preset }))} />
             <div className="ps-row-actions small">
               {!preset.builtIn && (
                 <button type="button" className="mp-more" onClick={() => (setStatus(null), setStep({ at: "rename", preset }))}>

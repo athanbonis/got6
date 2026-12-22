@@ -3,7 +3,7 @@ import { DEFAULT_BUDGET, tokensPerUsd } from "../../src/shared/research.js"
 import { priceOfAlias } from "../../src/shared/prices.js"
 import type { EngineSnapshot } from "../../src/server/engine/engine.js"
 import type { StartAgentInput } from "../../src/server/lead/leadAgents.js"
-import { createLeadResearch } from "../../src/server/lead/leadResearch.js"
+import { createLeadResearch, researcherHeld } from "../../src/server/lead/leadResearch.js"
 import { memoryStore, type ResearchData } from "../../src/server/lead/researchStore.js"
 import type { SendTaskInput } from "../../src/server/lead/leadTasks.js"
 
@@ -14,6 +14,7 @@ const SNAP = {
 } as unknown as EngineSnapshot
 
 function setup(options: { preset?: string; armed?: boolean; login?: boolean; notes?: string | null } = {}) {
+  let snap = SNAP
   const initial: ResearchData = { armed: options.armed ? { ...DEFAULT_BUDGET, model: "sonnet" } : null, budget: { ...DEFAULT_BUDGET }, runs: [] }
   const store = memoryStore(initial)
   const starts: StartAgentInput[] = []
@@ -30,7 +31,7 @@ function setup(options: { preset?: string; armed?: boolean; login?: boolean; not
       sends.push(input)
       return { ok: true, text: "sent" }
     },
-    current: () => SNAP,
+    current: () => snap,
     setting: (_space, budget) => (options.preset === "deep" ? { mode: "on", budget: { usd: 2, minutes: 20, model: budget.model } } : options.preset === "thrifty" ? { mode: "off", budget } : { mode: "suggest", budget }),
     place: () => ({ kind: "claude", provider: options.login ? null : "api" }),
     models: () => [
@@ -47,7 +48,11 @@ function setup(options: { preset?: string; armed?: boolean; login?: boolean; not
   const tick = (ms: number) => {
     clock += ms
   }
-  return { research, store, starts, sends, stops, tick }
+  // The research agent ends, as when the owner ends it.
+  const gone = () => {
+    snap = { ...SNAP, agents: [] }
+  }
+  return { research, store, starts, sends, stops, tick, gone }
 }
 
 const feature: StartAgentInput = { space: "shop", task: "Add saved carts", name: "web-builder", kind: null, newFeature: true }
@@ -155,5 +160,41 @@ describe("leadResearch", () => {
     expect(store.data().runs[0]).toMatchObject({ more: false, end: "done" })
     expect(sends[1]?.agent).toBe("p-2")
     expect(sends[1]?.text).toContain("research/add-saved-carts.md")
+  })
+})
+
+describe("the research agent and the agent limit", () => {
+  it("holds it until the builder has the notes", async () => {
+    const run = { phase: "researching" as const, more: false }
+    expect(researcherHeld(run)).toBe(true)
+    expect(researcherHeld({ ...run, phase: "building" })).toBe(false)
+    expect(researcherHeld({ ...run, phase: "building", more: true })).toBe(true)
+
+    const { research } = setup({ preset: "deep" })
+    await research.start(feature, SNAP)
+    expect(research.holds("p-res")).toBe(true)
+    expect(research.holds("p-other")).toBe(false)
+    research.event({ kind: "usage", paneId: "p-res", sessionId: null, modelId: "claude-sonnet-5-6", context: {} as never, costUsd: 0.4 })
+    await settle()
+    expect(research.holds("p-res")).toBe(false)
+  })
+
+  it("\"$1 more\" after it is gone starts a new one once, on the notes", async () => {
+    const { research, store, starts, sends, tick, gone } = setup({ preset: "deep" })
+    await research.start(feature, SNAP)
+    tick(20 * 60_000)
+    research.tick()
+    await settle()
+    gone()
+    const id = store.data().runs[0]?.id ?? ""
+    const both = await Promise.all([research.more(id), research.more(id)])
+    expect(both.filter((result) => result.ok)).toHaveLength(1)
+    expect(starts).toHaveLength(3)
+    expect(starts[2]).toMatchObject({ role: "quiet", model: "sonnet" })
+    expect(starts[2]?.task).toContain("research/add-saved-carts.md")
+    expect(starts[2]?.task).toContain("- found: keep carts 30 days")
+    expect(sends).toHaveLength(0)
+    expect(store.data().runs[0]?.researcher?.paneId).toBe("p-3")
+    expect(research.holds("p-3")).toBe(true)
   })
 })

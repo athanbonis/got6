@@ -37,10 +37,10 @@ test("All answered shows when the last card goes in the shell view, and not othe
 
 test("the status line says how many decisions wait, first; without any it is as before", () => {
   const space = { needs: true, working: 0 } as never
-  expect(leadStatusLine([space], 0, 3)).toBe("3 decisions waiting")
-  expect(leadStatusLine([space], 0, 1)).toBe("1 decision waiting")
-  expect(leadStatusLine([space], 0, 0)).toBe("1 project needs you")
-  expect(leadStatusLine([space], 0)).toBe("1 project needs you")
+  expect(leadStatusLine([space], 0, 3)).toBe("3 to decide")
+  expect(leadStatusLine([space], 0, 1)).toBe("1 to decide")
+  expect(leadStatusLine([space], 0, 0)).toBe("1 needs you")
+  expect(leadStatusLine([space], 0)).toBe("1 needs you")
 })
 
 test("with cards the shell scales down into the room above the top card, with clear project; no cards, no change", () => {

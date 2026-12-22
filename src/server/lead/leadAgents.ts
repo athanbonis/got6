@@ -228,6 +228,8 @@ export interface LeadAgentsDeps {
   // It finished its last task: it may be freed at once, without the idle wait.
   finished?: (agent: SnapshotAgent) => boolean
   // Where the ended agent's handoff notes are, or null when it left none; a fresh agent that takes its slot is told.
+  // A research agent whose notes the builder does not have yet: never ended by the lead or to free a slot.
+  researching?: (paneId: string) => boolean
   handoffNotes?: (agent: { paneId: string; name: string }) => Promise<string | null>
 }
 
@@ -322,6 +324,7 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
     if (sharesTab(fresh, agent)) return `${agent.name} shares its tab with another agent, so ending it would close that one too. Put it on Decisions.`
     // Any idle agent the owner didn't mark "mine", whoever started it.
     if (deps.isMine(agent)) return mineText(agent.name)
+    if (deps.researching?.(agent.paneId) === true) return `${agent.name} is researching for a builder that doesn't have its notes yet. Not ended.`
     if (!deps.isIdle(agent)) return `${agent.name} is working or waiting for the owner. Not ended; try after its reply.`
     return null
   }
@@ -368,7 +371,7 @@ export function createLeadAgents(deps: LeadAgentsDeps): LeadAgents {
       const wait = waitFacts(agent)
       const startedAt = Date.parse(entry.at)
       const known = [wait.lastAt, Number.isFinite(startedAt) ? startedAt : null].filter((at): at is number => at !== null)
-      facts.push({ agent, name: agent.name, mine: deps.isMine(agent), sharesTab: sharesTab(snapshot, agent), idle: deps.isIdle(agent), finished: deps.finished?.(agent) === true, needsOwner: wait.needsOwner, card: wait.card, queued: wait.queued, idleSince: known.length === 0 ? null : Math.max(...known) })
+      facts.push({ agent, name: agent.name, mine: deps.isMine(agent), sharesTab: sharesTab(snapshot, agent), idle: deps.isIdle(agent), finished: deps.finished?.(agent) === true, researching: deps.researching?.(agent.paneId) === true, needsOwner: wait.needsOwner, card: wait.card, queued: wait.queued, idleSince: known.length === 0 ? null : Math.max(...known) })
     }
     return facts
   }

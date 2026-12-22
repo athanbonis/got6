@@ -2,13 +2,13 @@ import { mkdir, readFile } from "node:fs/promises"
 import path from "node:path"
 import { writeAtomically } from "../core/folders.js"
 import { isRecord } from "../../shared/guards.js"
-import { DEFAULT_BUDGET, NO_SPEND, parseBudget, type ResearchBudget, type ResearchEnd, type ResearchPhase, type Spend } from "../../shared/research.js"
+import { DEFAULT_BUDGET, MAX_NOTES_INLINE, NO_SPEND, parseBudget, type ResearchBudget, type ResearchEnd, type ResearchPhase, type Spend } from "../../shared/research.js"
 
 // research.json in the data folder: the owner's switch for the next task, their default cap, and the last research runs
 // with the builder start each one holds. Kept so a restart neither loses a held start nor starts a builder twice.
 
 const FILE = "research.json"
-const MAX_BYTES = 512 * 1024
+const MAX_BYTES = 2 * 1024 * 1024
 export const MAX_RUNS = 20
 
 export interface ResearchAgentRef {
@@ -41,6 +41,8 @@ export interface ResearchRun {
   clockFrom: number | null
   spent: Spend
   notes: string | null
+  // What the notes file held last, so "$1 more" can go on after its agent (and folder) is gone.
+  saved: string | null
   more: boolean
   error: string | null
 }
@@ -104,6 +106,7 @@ function parseRun(raw: unknown): ResearchRun | null {
     clockFrom: num(raw.clockFrom),
     spent,
     notes: text(raw.notes, 4096),
+    saved: text(raw.saved, MAX_NOTES_INLINE),
     more: raw.more === true,
     error: text(raw.error, 400),
   }

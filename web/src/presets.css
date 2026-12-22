@@ -130,6 +130,12 @@
   text-overflow: ellipsis;
 }
 
+/* The research line is long: it wraps instead of cutting. */
+.ps-research-chip > span {
+  white-space: normal;
+  text-align: left;
+}
+
 .ps-was {
   color: var(--muted);
 }

@@ -32,6 +32,10 @@ test("the built-ins come first, an edited one replaces how it came, then the own
   expect(list.map((one) => one.edited)).toEqual([true, undefined, undefined, undefined])
   const same = allPresets(parsePresets({ saved: [{ ...list[1], roles: BUILT.standard }] }), BUILT)
   expect(same[1]?.edited).toBe(false)
+  // A research line set on a built-in is an edit too, so Reset shows and clears it.
+  const research = { mode: "on", budget: { usd: 2, minutes: 10, model: null } }
+  const withResearch = allPresets(parsePresets({ saved: [{ ...list[1], roles: BUILT.standard, research }] }), BUILT)
+  expect(withResearch[1]?.edited).toBe(true)
 })
 
 test("a project's own preset wins over the Got6 preset; null is the Got6 one", () => {

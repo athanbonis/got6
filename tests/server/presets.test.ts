@@ -176,3 +176,23 @@ test("the lead can't change presets", async () => {
   expect(store.state().active).toBe("standard")
   expect(moves).toEqual([])
 })
+
+test("a preset's research setting: saved, moves nobody, reset restores the default", async () => {
+  const research = { mode: "on", budget: { usd: 5, minutes: 10, model: "haiku" } }
+  expect((await send("PUT", "/api/presets/standard", { research })).statusCode).toBe(200)
+  expect(store.state().saved.find((one) => one.id === "standard")?.research).toEqual(research)
+  expect(moves).toEqual([])
+  // Kept across a reopen.
+  const reopened = await openPresetStore(dir, { spaces: () => [], lead: () => NO_PICK }, () => BUILT)
+  expect(reopened.state().saved.find((one) => one.id === "standard")?.research).toEqual(research)
+  expect((await send("DELETE", "/api/presets/standard")).statusCode).toBe(200)
+  expect(store.state().saved).toEqual([])
+})
+
+test("a preset's research setting: Thrifty takes no suggest, a bad cap is refused", async () => {
+  const budget = { usd: 1, minutes: 10, model: "haiku" }
+  expect((await send("PUT", "/api/presets/thrifty", { research: { mode: "suggest", budget } })).statusCode).toBe(400)
+  expect((await send("PUT", "/api/presets/standard", { research: { mode: "on", budget: { ...budget, minutes: 0 } } })).statusCode).toBe(400)
+  expect(store.state().saved).toEqual([])
+  expect((await send("PUT", "/api/presets/thrifty", { research: { mode: "on", budget } })).statusCode).toBe(200)
+})

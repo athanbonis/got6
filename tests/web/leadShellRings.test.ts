@@ -45,10 +45,10 @@ test("lead shell rings: 'more' opens the Projects list, others open the project"
 
 test("lead shell status line: needs first, then asks, then work, then quiet", () => {
   const space = (needs: boolean, working: number) => ({ id: "x", name: "X", agents: 1, working, needs })
-  expect(leadStatusLine([space(true, 1), space(true, 0)], 0)).toBe("2 projects need you")
-  expect(leadStatusLine([space(true, 0)], 0)).toBe("1 project needs you")
-  expect(leadStatusLine([space(false, 0)], 3)).toBe("3 asks wait for you")
-  expect(leadStatusLine([space(false, 2)], 0)).toBe("2 agents working")
+  expect(leadStatusLine([space(true, 1), space(true, 0)], 0)).toBe("2 need you")
+  expect(leadStatusLine([space(true, 0)], 0)).toBe("1 needs you")
+  expect(leadStatusLine([space(false, 0)], 3)).toBe("3 asks")
+  expect(leadStatusLine([space(false, 2)], 0)).toBe("2 working")
   expect(leadStatusLine([], 0)).toBe("All quiet")
 })
 

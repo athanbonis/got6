@@ -24,11 +24,14 @@ export interface FreeFacts {
   idleSince: number | null
   // It finished its last task: nothing more is expected of it, so it needs no idle wait. Treated as false when left out.
   finished?: boolean
+  // A research agent whose notes the builder does not have yet (leadResearch.ts holds).
+  researching?: boolean
 }
 
 // Why it is kept, or null when it may be freed (still subject to the worktree check).
 export function keepReason(facts: FreeFacts, now: number): string | null {
   if (facts.mine) return "marked mine"
+  if (facts.researching === true) return "researching; the builder doesn't have its notes yet"
   if (facts.sharesTab) return "shares its tab"
   if (!facts.idle) return "working"
   if (facts.needsOwner !== null) return `needs the owner (${facts.needsOwner})`

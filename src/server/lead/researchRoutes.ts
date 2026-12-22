@@ -6,6 +6,7 @@ import { stringParam } from "../core/requestParams.js"
 import type { LeadResearch } from "./leadResearch.js"
 
 // Research first over HTTP: the runs and the switch for the page, the owner's taps. Owner only (never the lead's tools).
+// The runs are the lead's own cards, so a Lead only device has them too (deviceGate.ts); the default cap stays Full access.
 
 export interface ResearchRouteDeps {
   research: () => LeadResearch | null
@@ -13,20 +14,23 @@ export interface ResearchRouteDeps {
   home: () => { models: ResearchModelChoice[]; login: boolean }
   // What each preset does about research, by preset id.
   presets: () => Record<string, ResearchSetting>
+  // A Lead only device: told no file paths or preset settings.
+  leadOnly?: (request: FastifyRequest) => boolean
 }
 
 const BODY_LIMIT = 4 * 1024
 const OFF: ResearchState = { runs: [], armed: null, budget: { usd: 1, minutes: 10, model: null }, models: [], login: false, presets: {} }
 
 export function registerResearchRoutes(app: FastifyInstance, deps: ResearchRouteDeps): void {
-  app.get("/api/research", async (): Promise<ResearchState & { on: boolean }> => {
+  app.get("/api/research", async (request): Promise<ResearchState & { on: boolean }> => {
     const research = deps.research()
     if (research === null) return { ...OFF, on: false }
     const home = deps.home()
     const budget = research.budget()
     // The default model is the kind's own first research model.
     const filled = budget.model === null && home.models[0] !== undefined ? { ...budget, model: home.models[0].id } : budget
-    return { runs: research.views(), armed: research.armed(), budget: filled, models: home.models, login: home.login, presets: deps.presets(), on: true }
+    const state = { runs: research.views(), armed: research.armed(), budget: filled, models: home.models, login: home.login, presets: deps.presets(), on: true }
+    return deps.leadOnly?.(request) === true ? { ...state, runs: state.runs.map((run) => ({ ...run, notes: null })), presets: {}, limited: true } : state
   })
 
   // The switch for the next task: {budget} turns it on with that cap, {budget: null} off.

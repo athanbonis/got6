@@ -409,10 +409,12 @@ export function createLeadDeskRuntime(deps: LeadDeskRuntimeDeps): LeadDeskRuntim
         done: record,
         waitFacts: (agent) => waitFacts(agent, { messages: deps.messages(), acknowledged: deps.acknowledged(), decisions: desk.data().decisions, pending: deps.pending(), queuedAt: queue.get(agent.paneId)?.at ?? null, answerWaiting: answers?.waiting(agent.paneId) === true }),
         finished: (agent) => taskFinished(deps.messages(), agent.paneId),
+        // Read when an agent would be ended; `research` is built just below.
+        researching: (paneId) => research?.holds(paneId) === true,
         ...(agentRoutes.handoffNotes === undefined ? {} : { handoffNotes: agentRoutes.handoffNotes }),
       })
     : null
-  const research = leadAgents && deps.research
+  const research: LeadResearch | null = leadAgents && deps.research
     ? createLeadResearch({
         ...deps.research,
         start: (input, snapshot) => leadAgents.start(input, snapshot),
