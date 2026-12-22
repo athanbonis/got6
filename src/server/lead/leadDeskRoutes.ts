@@ -927,8 +927,8 @@ export interface LeadDeskRouteDeps {
   fromDevice?: (request: FastifyRequest) => boolean
   // The device a request came from, by name ("This PC" on this computer); kept on the answer.
   deviceName?: (request: FastifyRequest) => string
-  // The lead's plans: the owner approves, skips and reorders steps in the project's progress panel.
-  plans?: Pick<LeadPlans, "mark" | "reorder">
+  // The lead's plans: the owner approves and skips steps in the project's progress panel.
+  plans?: Pick<LeadPlans, "mark">
 }
 
 const SMALL_BODY = 1024
@@ -1331,7 +1331,7 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
     }),
   )
 
-  // The owner acts on a step of a space's plan: approve a gate, skip, unskip, move up or down. The step is found by its text.
+  // The owner acts on a step of a space's plan: approve a gate or skip. The step is found by its text.
   // The plan changes first, once; then the lead is told in one line, through the desk's notice path (the shared guard,
   // a fresh look at the lead, never twice). A repeat finds the step already changed and is refused, so it tells nothing.
   const planErrorStatus: Record<string, number> = { no_plan: 404, no_step: 404 }
@@ -1344,7 +1344,7 @@ export function registerLeadDeskRoutes(app: FastifyInstance, deps: LeadDeskRoute
       const space = fresh.spaces.find((one) => one.id === stringParam(request, "space") && one.id !== desk.data().workspaceId)
       if (!plans || !isPlanAction(action) || text === "" || text.length > 200) return reply.code(400).send({ error: "invalid_body" })
       if (!space) return reply.code(404).send({ error: "no_space" })
-      const done = action === "up" || action === "down" ? plans.reorder(space.id, text, action) : plans.mark(space.id, text, action)
+      const done = plans.mark(space.id, text, action)
       if (!done.ok) return reply.code(planErrorStatus[done.error] ?? 409).send({ error: done.error })
       const step = done.plan.items.find((item) => item.text === text)
       if (step) runtime.notice(planActionLine(action, step, space.label))

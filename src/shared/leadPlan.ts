@@ -48,8 +48,6 @@ export interface PlanItem {
 
 export interface SpacePlan {
   items: PlanItem[]
-  // The owner moved a step: a new set_plan keeps the order of the steps it already had.
-  ownerOrdered?: boolean
   updatedAt: string
 }
 
@@ -136,5 +134,5 @@ export function parsePlan(value: unknown): SpacePlan | null {
     const pr = raw.pr === undefined ? null : checkPlanPr(raw.pr)
     return [{ text, state, at: raw.at, ...(pr ? { pr } : {}), ...(typeof raw.agent === "string" && raw.agent !== "" ? { agent: raw.agent } : {}), ...planExtras(raw) }]
   })
-  return { items: items.slice(0, MAX_PLAN_ITEMS), updatedAt: value.updatedAt, ...(value.ownerOrdered === true ? { ownerOrdered: true } : {}) }
+  return { items: items.slice(0, MAX_PLAN_ITEMS), updatedAt: value.updatedAt }
 }

@@ -13,6 +13,7 @@
 ### Removed
 
 - The project's Progress tab. Its plan and agents now show in the shell's project panel, and an old Progress link opens the project's messages. Gone with it: Unskip, moving steps up or down, a step's details (why, time, branch, PR, result), the agents' step checklists, Done today, and the queued, follow-up and waiting rows. The lead can still change the plan.
+- The server no longer takes unskip or move for a plan step, only approve and skip.
 
 ### Fixed
 
