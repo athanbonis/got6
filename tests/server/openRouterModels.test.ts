@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { liveModelsOf, loadOpenRouterModels, OPENROUTER_MODELS_URL, OPENROUTER_USER_MODELS_URL } from "../../src/server/engine/claude/openRouterModels.js"
+import { liveModelsOf, loadOpenRouterModels, OPENROUTER_MODELS_URL, OPENROUTER_USER_MODELS_URL } from "../../src/server/settings/openRouterModels.js"
 import type { ProbeFetch } from "../../src/server/settings/providerProbe.js"
 
 const list = (ids: string[]) =>

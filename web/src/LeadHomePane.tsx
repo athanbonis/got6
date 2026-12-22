@@ -72,6 +72,8 @@ function ignore(): void {}
 interface LeadHomeProps {
   view: LeadDeskView | undefined
   lead: Agent | undefined
+  // Where the lead runs, its model and effort; opens the model picker.
+  leadChip?: ReactNode
   // The desk space's id, left out of Projects.
   deskId: string | null
   sections: HomeSections
@@ -339,6 +341,7 @@ export function LeadHome(props: LeadHomeProps) {
   // Narrow boxes hide the text and keep the icon (chatBubbles.css, .stand-btn).
   const standButton = (
     <span className="lead-aside">
+      {props.leadChip}
       {wide && <LeadModeSwitch />}
       <button type="button" className="link small stand-btn" title="Where we stand?" disabled={!props.engineUp} aria-disabled={stand.busy || undefined} onClick={() => void stand.press()}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">

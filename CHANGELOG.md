@@ -4,6 +4,7 @@
 
 ### New
 
+- One chip per agent, in the project header and the agents list, opens a model picker: where it runs (Claude login, Codex, OpenRouter, your own API key, Local, Bedrock, Kimi), then model, then effort. A model or effort change applies at once in the same session and can be undone. Moving to another place asks first, then starts a fresh session with a handover note; the old session is kept, and moving back resumes it. Mid-turn, the switch waits for the turn to end. OpenRouter shows its live list with search and prices, and greys out models your key can't use. A place that isn't ready says why, with Sign in or Set up. The same picker sets a new agent's "Runs on", a project's "New agents start on" and the lead's model and effort.
 - The Claude model picker and the lead's model choices now come from Anthropic's published model list, checked once a day, so new models such as Opus 5.6 and Sonnet 5.6 show up without an update. "opus", "sonnet" and the other short names point at the newest of each. If the list can't be read, the built-in list is used. Agents saved with an exact model keep that model. Cost estimates now include Opus 5.6 and Sonnet 5.6.
 - Spaces are now called projects everywhere you read them. New project, New group, Rename project, Move to group and Rename group now send a short line to the lead's chat and open Lead; the lead asks what it needs and does it. Change emoji and Delete group keep their own dialogs.
 - Delete project (was Close space) removes the project from Got6. Its folder and chat history stay on disk.

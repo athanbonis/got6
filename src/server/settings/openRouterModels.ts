@@ -3,9 +3,9 @@
 // and https://openrouter.ai/docs/api/api-reference/models/list-models-user (the key's own list, after its account's
 // provider and privacy settings). The key is only sent in its header, never kept, logged or returned. Never follows a redirect.
 
-import { isRecord } from "../../../shared/guards.js"
-import { readCapped, type ProbeFetch } from "../../settings/providerProbe.js"
-import { checkModelId } from "./claudeProviders.js"
+import { isRecord } from "../../shared/guards.js"
+import { readCapped, type ProbeFetch } from "./providerProbe.js"
+import { checkModelId } from "../engine/claude/claudeProviders.js"
 
 export const OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
 export const OPENROUTER_USER_MODELS_URL = "https://openrouter.ai/api/v1/models/user"

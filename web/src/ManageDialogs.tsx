@@ -10,7 +10,8 @@ import { EndAgentDialog } from "./EndAgentDialog.js"
 import { NewAgentDialog } from "./NewAgentDialog.js"
 import { NewSpaceDialog } from "./NewSpaceDialog.js"
 import { SetupDialog } from "./SetupDialog.js"
-import { SwitchModelDialog } from "./SwitchModelDialog.js"
+import { AgentPlaceSheet } from "./AgentPlaceSheet.js"
+import type { PlaceView } from "./placeApi.js"
 import { GuideDialog } from "./GuideDialog.js"
 import { WhatsNewDialog } from "./WhatsNewDialog.js"
 import { BugReportDialog } from "./BugReportDialog.js"
@@ -39,6 +40,8 @@ interface ManageDialogsProps {
   onClosed: () => void
   onEnded: () => void
   onSwitchAsked: () => void
+  // Sign in or set up a place the model picker shows as not ready.
+  onFixPlace?: (place: PlaceView) => void
   me: { displayName: string; avatar: AvatarChoice | null }
   onAvatarSaved: () => void
   onOpenLead: () => void
@@ -47,7 +50,7 @@ interface ManageDialogsProps {
   onClose: () => void
 }
 
-export function ManageDialogs({ manage, spaces, agents, messages, permissions, modelsFor, effortsFor, kinds, startKinds, betaKinds, onBusy, onStarted, onCreated, onClosed, onEnded, onSwitchAsked, me, onAvatarSaved, onOpenLead, onExtensionsChanged, onUpdateChecked, onClose }: ManageDialogsProps) {
+export function ManageDialogs({ manage, spaces, agents, messages, permissions, modelsFor, effortsFor, kinds, startKinds, betaKinds, onBusy, onStarted, onCreated, onClosed, onEnded, onSwitchAsked, onFixPlace, me, onAvatarSaved, onOpenLead, onExtensionsChanged, onUpdateChecked, onClose }: ManageDialogsProps) {
   switch (manage?.kind) {
     case undefined:
       return null
@@ -92,13 +95,13 @@ export function ManageDialogs({ manage, spaces, agents, messages, permissions, m
       )
     case "model":
       return (
-        <SwitchModelDialog
+        <AgentPlaceSheet
           agent={manage.agent}
-          options={modelsFor(manage.agent.agentType)}
-          efforts={effortsFor(manage.agent.agentType)}
-          preset={manage.preset}
-          onBusy={onBusy}
-          onAsked={onSwitchAsked}
+          modelsFor={modelsFor}
+          effortsFor={effortsFor}
+          {...(manage.preset === undefined ? {} : { preset: manage.preset })}
+          {...(onFixPlace ? { onFix: onFixPlace } : {})}
+          onSwitched={onSwitchAsked}
           onClose={onClose}
         />
       )

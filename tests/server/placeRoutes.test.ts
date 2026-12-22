@@ -186,3 +186,13 @@ test("the lead's tools cannot use it; bad picks are refused", async () => {
   expect((await put({ paneId: "w1:p1", name: "other" }, { kind: "codex" })).json()).toEqual({ error: "changed" })
   expect((await put(ALPHA, { kind: "claude", when: "later" })).statusCode).toBe(400)
 })
+
+test("an agent's place now: its pick, a queued switch, and whether it is mid-turn", async () => {
+  await settings.setModel(ALPHA, "claude-sonnet-5-5")
+  const alpha = await app.inject({ method: "GET", url: `/api/agents/${encodeURIComponent("w1:p1")}/place`, headers: COOKIE })
+  expect(alpha.json()).toEqual({ current: { kind: "claude", provider: null, model: "claude-sonnet-5-5", effort: null }, queued: null, lead: false, busy: false })
+  await put(BETA, { kind: "codex", when: "after-turn" })
+  const beta = await app.inject({ method: "GET", url: `/api/agents/${encodeURIComponent("w1:p2")}/place`, headers: COOKIE })
+  expect(beta.json()).toMatchObject({ queued: { kind: "codex" }, busy: true })
+  expect((await app.inject({ method: "GET", url: "/api/agents/nope/place", headers: COOKIE })).statusCode).toBe(404)
+})

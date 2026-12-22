@@ -4,10 +4,9 @@ import { placeKey, samePlace, type Place, type PlacePick, type SwitchDone } from
 import { fromLead } from "../core/leadHeader.js"
 import { stringField, stringParam } from "../core/requestParams.js"
 import type { HandoverResult, PlaceSwitch } from "../handover/handover.js"
-import { adapterFor, effortOption, modelOption } from "./adapters.js"
+import { adapterFor, checkModelId, defaultLabel, effortOption, modelOption, PROVIDER_PLACE, type ProviderType } from "./adapters.js"
 import type { AgentSettings } from "./agentSettings.js"
 import { effortText, switchedNoteText } from "./agentRoutes.js"
-import { checkModelId, defaultLabel, PROVIDER_PLACE, type ProviderType } from "./claude/claudeProviders.js"
 import type { EngineSnapshot } from "./engine.js"
 import type { Shift } from "./engineSessions.js"
 import type { RunFresh, WithFreshSnapshot } from "./freshGuard.js"
@@ -118,6 +117,13 @@ export async function placesView(deps: Pick<PlaceDeps, "providers" | "kinds" | "
 export interface PlaceSwitchView {
   // What the switch did; for queued, it happens when the turn ends.
   done: SwitchDone
+}
+
+export interface AgentPlaceView {
+  current: PlacePick
+  queued: PlacePick | null
+  lead: boolean
+  busy: boolean
 }
 
 export type ApplyResult = { ok: true; done: SwitchDone } | { ok: false; status: number; error: string; note?: string }
@@ -258,6 +264,15 @@ export function createPlaceSwitches(deps: PlaceDeps): PlaceSwitches {
     },
     register(app) {
       app.get("/api/places", async () => ({ places: await placesView(deps) }))
+
+      // Where the agent runs now, a switch queued for after its turn, and whether it is the lead or mid-turn.
+      app.get("/api/agents/:paneId/place", async (request, reply) => {
+        const paneId = stringParam(request, "paneId")
+        const snapshot = await deps.poller.tick()
+        const agent = snapshot?.agents.find((candidate) => candidate.paneId === paneId)
+        if (!agent) return reply.code(404).send({ error: "not_found" })
+        return reply.send({ current: currentOf(agent), queued: queue.get(paneId)?.pick ?? null, lead: deps.isLead(agent), busy: !deps.isIdle(agent) } satisfies AgentPlaceView)
+      })
 
       // body: {expectName, kind, provider, model, effort, when?: "now" | "after-turn"}. The owner's own (never the lead's tools,
       // which keep PUT .../model and start_agent).

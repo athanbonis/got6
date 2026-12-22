@@ -132,7 +132,8 @@ function Member({ agent, kind, space, now, messages, acknowledged, line, engineU
     items: rowMenuItems(agent, engineUp, switches, actions),
   }))
   const offer = switchOffer(agent, engineUp, switches.models, switches.efforts)
-  const onModel = offer.offered && offer.reason === null ? () => switches.onSwitchModel(agent) : undefined
+  // Mid-turn too: the picker then switches after the turn.
+  const onModel = offer.offered ? () => switches.onSwitchModel(agent) : undefined
   const avatar = <Avatar name={agent.name} size="small" avatar={agent.avatar} lead={agent.deskLead === true} muted={agent.gone} badge={<StatusDot state={dotState(agent, messages, acknowledged)} />} />
   const contextLimit = useContextLimit(agent)
   const fields = card.open ? agentCardFields({ agent, kind, space, messages, acknowledged, now }) : null

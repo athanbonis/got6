@@ -230,7 +230,7 @@ function KindSectionView({ section, state }: { section: KindSection; state: Sett
 }
 
 // Got6's settings: a section nav, one section at a time, and a search (Ctrl K).
-export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, onBack, kindFacts, usage, version }: { target: { section: string; n: number } | null; profile: ProfileSettingsProps; onOpenSpaces: () => void; onUpdateChecked: () => void; onBack: () => void; kindFacts: Readonly<Record<string, KindFacts>>; usage: readonly AccountUsage[]; version: string | null }) {
+export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, onBack, kindFacts, usage, version, onLeadPicker = null }: { target: { section: string; n: number } | null; profile: ProfileSettingsProps; onOpenSpaces: () => void; onUpdateChecked: () => void; onBack: () => void; kindFacts: Readonly<Record<string, KindFacts>>; usage: readonly AccountUsage[]; version: string | null; onLeadPicker?: (() => void) | null }) {
   const state = useSettings()
   // What runs the lead decides what the connectors row does; a failed read keeps the row's own note.
   const [engine, setEngine] = useState<LeadEngineView | null>(null)
@@ -332,7 +332,7 @@ export function SettingsPage({ target, profile, onOpenSpaces, onUpdateChecked, o
               {active.rows.some((row) => row.kind === "link" || row.id !== "leadMode") && (
                 <div className="card">
                   {active.def.id === "notify" && <NotificationsRow on={profile.notifications} note={profile.notificationsNote} onToggle={profile.onToggleNotifications} />}
-                  {active.def.id === "lead" && <LeadEngineChoice onChanged={() => void loadEngine()} />}
+                  {active.def.id === "lead" && <LeadEngineChoice onChanged={() => void loadEngine()} onPicker={onLeadPicker} />}
                   {active.def.id === "lead" && <LeadPauseRow />}
                   {active.rows.filter((row) => row.kind === "link" || row.id !== "leadMode").map(rowView)}
                   {active.def.id === "accounts" && <AccountsSection usage={usage} />}

@@ -70,10 +70,12 @@ interface SpaceHeadProps {
   onMoveToGroup: (() => void) | null
   onClose: () => void
   moreButton: RefObject<HTMLButtonElement | null>
+  // Where the project's one agent runs, after the agent count.
+  headChip?: ReactNode
 }
 
 // The one row on top of a space: back, its name, and "..." for everything else.
-export function PhoneSpaceHead({ space, phone, liveCount, disabled, renaming, about, onRename, onMoveToGroup, onClose, moreButton }: SpaceHeadProps) {
+export function PhoneSpaceHead({ space, phone, liveCount, disabled, renaming, about, onRename, onMoveToGroup, onClose, moreButton, headChip = null }: SpaceHeadProps) {
   const [open, setOpen] = useState<"more" | "agents" | null>(null)
   const agentsButton = useRef<HTMLButtonElement>(null)
   const shut = (): void => setOpen(null)
@@ -102,6 +104,7 @@ export function PhoneSpaceHead({ space, phone, liveCount, disabled, renaming, ab
                 <path d="M2 3.5 5 6.5 8 3.5" />
               </svg>
             </button>
+            {headChip}
             {cloning !== null && <span role="status">{cloning}</span>}
           </span>
         </div>

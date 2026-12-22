@@ -5,7 +5,7 @@ import type { WithFreshSnapshot } from "../engine/freshGuard.js"
 import { fromLead } from "../core/leadHeader.js"
 import { probeText, type ProbeFetch } from "./providerProbe.js"
 import type { ProvidersStore } from "./providersStore.js"
-import type { LiveModel } from "../engine/claude/openRouterModels.js"
+import type { LiveModel } from "./openRouterModels.js"
 import { stringParam } from "../core/requestParams.js"
 import type { StartRouteDeps } from "../spaces/startRoutes.js"
 

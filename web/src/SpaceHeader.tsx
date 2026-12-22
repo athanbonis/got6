@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState } from "react"
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import type { Space } from "../../src/shared/types.js"
 import type { RenameResult } from "./api.js"
 import { AskLeadContext, moveToGroupAsk, renameProjectAsk } from "./askLead.js"
@@ -37,9 +37,11 @@ interface SpaceHeaderProps {
   // Set on a phone: one row with a back arrow, and everything else behind "...".
   phone: PhoneSpace | null
   page: SpacePage | undefined
+  // Where the project's one agent runs; opens the model picker. Null with no agent or several.
+  headChip?: ReactNode
 }
 
-export function SpaceHeader({ space, liveCount, disabled, renameDraft, onRenameDraft, onRename, onClose, renameAsk, onRenameAsked, tab, onTab, tabIdBase, phone, page }: SpaceHeaderProps) {
+export function SpaceHeader({ space, liveCount, disabled, renameDraft, onRenameDraft, onRename, onClose, renameAsk, onRenameAsked, tab, onTab, tabIdBase, phone, page, headChip = null }: SpaceHeaderProps) {
   const [draft, setDraft] = useState(renameDraft)
   // Bumped to remount the field, which focuses it again.
   const [fieldKey, setFieldKey] = useState(0)
@@ -106,6 +108,7 @@ export function SpaceHeader({ space, liveCount, disabled, renameDraft, onRenameD
         onMoveToGroup={moveToGroup}
         onClose={onClose}
         moreButton={button}
+        headChip={headChip}
       />
     )
   }
@@ -152,6 +155,7 @@ export function SpaceHeader({ space, liveCount, disabled, renameDraft, onRenameD
       <span className="muted">
         · {liveCount} {liveCount === 1 ? "agent" : "agents"}
       </span>
+      {headChip}
       {/* The same on every tab, so the header does not jump when switching. */}
       <SpaceAbout space={space} onMore={() => onTab("links")} />
       <SpaceRepoChips space={space} />

@@ -9,7 +9,8 @@ import type { SpaceGroup } from "../../src/shared/spaceGroups.js"
 import { agentRenameOutcome, sameSession, shownAgentName } from "./agentRename.js"
 import { setDelegate, setMine, startFresh, startHandover } from "./agentApi.js"
 import { handoverErrorText, handoverStartedText } from "./handover.js"
-import { delegateErrorText, detailsTagText, freshErrorText, kindLabel, mineErrorText, modelsFor, settingsAgentFor, type SwitchPreset } from "./agentControls.js"
+import { PlaceHeadChip } from "./TeamList.js"
+import { delegateErrorText, detailsTagText, freshErrorText, kindLabel, mineErrorText, modelsFor, settingsAgentFor, switchOffer, type SwitchPreset } from "./agentControls.js"
 import { AgentSettingsPanel } from "./AgentSettingsPanel.js"
 import { healthBadge, healthOfBranch } from "../../src/shared/prCard.js"
 import { branchPrView } from "./branchPr.js"
@@ -873,6 +874,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onOpenSettings={() => openSettings("profile")}
               view={leadDeskView}
               lead={lead}
+              leadChip={lead === undefined ? null : <PlaceHeadChip agent={lead} kind={kindLabel(kinds, lead.agentType)} onModel={switchOffer(lead, engineUp, modelChoices, effortChoices).offered ? () => agentSwitches.onSwitchModel(lead) : null} />}
               deskId={desk?.id ?? null}
               sections={sections}
               counts={homeCounts(sections, cards, leadDeskView, lead)}
@@ -909,7 +911,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onChanged={() => void refresh()}
             />
           ) : route.view === "settings" ? (
-            <SettingsPage target={settingsTarget} profile={{ name: myName, avatar: myAvatar, onSaveName, onChangeAvatar: () => setManage({ kind: "myAvatar" }), notifications: notifications.on, notificationsNote: notifications.note, onToggleNotifications: notifications.toggle, onOpenExtensions: () => setManage({ kind: "extensions" }) }} onOpenSpaces={() => navigateTo({ view: "spaces" })} onUpdateChecked={() => void refresh()} onBack={() => navigateTo({ view: "lead" })} kindFacts={state?.kindFacts ?? NO_KIND_FACTS} usage={state?.accounts ?? NO_ACCOUNTS} version={state?.update?.version ?? null} />
+            <SettingsPage target={settingsTarget} profile={{ name: myName, avatar: myAvatar, onSaveName, onChangeAvatar: () => setManage({ kind: "myAvatar" }), notifications: notifications.on, notificationsNote: notifications.note, onToggleNotifications: notifications.toggle, onOpenExtensions: () => setManage({ kind: "extensions" }) }} onOpenSpaces={() => navigateTo({ view: "spaces" })} onUpdateChecked={() => void refresh()} onBack={() => navigateTo({ view: "lead" })} kindFacts={state?.kindFacts ?? NO_KIND_FACTS} usage={state?.accounts ?? NO_ACCOUNTS} version={state?.update?.version ?? null} onLeadPicker={lead === undefined ? null : () => agentSwitches.onSwitchModel(lead)} />
           ) : route.view === "usage" ? (
             <UsagePage accounts={state?.accounts ?? NO_ACCOUNTS} spaces={spaces} agents={agents} onBack={() => navigateTo({ view: "lead" })} />
           ) : openSpace ? (
@@ -1000,6 +1002,7 @@ export function App({ kept }: { kept?: KeptText } = {}) {
         {helpOpen && <ShortcutHelp onClose={closeHelp} />}
         <ManageDialogs
           manage={manage}
+          onFixPlace={(place) => (place.state === "signed-out" ? setManage({ kind: "setup" }) : (setManage(null), openSettings("agents")))}
           spaces={spaces}
           agents={agents}
           messages={messages}
