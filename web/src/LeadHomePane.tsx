@@ -30,6 +30,7 @@ import { createStandAsk } from "./standAsk.js"
 import { LeadShellFrame } from "./leadShell/LeadShellFrame.js"
 import { ResearchPill, ResearchSwitch, researchLines, useResearch } from "./ResearchFirst.js"
 import { nextView, railHidden, START_VIEW } from "./leadShell/leadShellMachine.js"
+import { useShellAfterIdle } from "./leadShell/useShellAfterIdle.js"
 import { projectProgress } from "./leadShell/shellProgress.js"
 import { leadStatusLine } from "./leadShell/leadShellStatus.js"
 import "./chatBubbles.css"
@@ -108,6 +109,10 @@ interface LeadHomeProps {
   onOpenSpaces: () => void
   onOpenConversation: (target: ConversationTarget) => void
   onChanged: () => void
+  // The server state shown: a new object with every answer.
+  snapshot: object | null
+  // Asks the server now; done when that answer is in.
+  onRefresh: () => Promise<void>
   // Opens Settings on the profile.
   onOpenSettings: () => void
   // There is a lead to type to; else the box goes through the job route.
@@ -293,12 +298,18 @@ export function LeadHome(props: LeadHomeProps) {
   const [newScroll, setNewScroll] = useState(0)
   const messagesNow = useRef(props.leadMessages)
   messagesNow.current = props.leadMessages
-  useLeadSeen((seenAt) => {
-    const view = returnView(messagesNow.current, seenAt, Date.now())
+  // When the tab came back, and the last look before that.
+  const returned = useRef<{ seenAt: number; at: number } | null>(null)
+  const showNewSince = (seenAt: number, at: number): void => {
+    const view = returnView(messagesNow.current, seenAt, at)
     if (view === null) return
     setNewId({ id: view.newId })
     setNewAt(seenAt)
     if (view.scroll) setNewScroll((count) => count + 1)
+  }
+  useLeadSeen((seenAt) => {
+    returned.current = { seenAt, at: Date.now() }
+    showNewSince(seenAt, Date.now())
   })
   const stand = useStandAsk(props.onSendLead)
   const research = useResearch()
@@ -376,7 +387,24 @@ export function LeadHome(props: LeadHomeProps) {
   const hello = useOwnerGreeting(props.engineUp, props.leadMessages.length, sent)
   const greeting = hello.show ? <OwnerGreeting onSettings={props.onOpenSettings} onDismiss={hello.dismiss} /> : null
   const first = loaded && isFirstRun(props.spaces, props.deskId, props.leadMessages.length, sent, props.engineUp)
-  // The Shell: one layer per space, behind the chat . Nothing dims it after idle time.
+  // After a while without the owner the shell comes to the front, unless that would interrupt something.
+  useShellAfterIdle({
+    chat: !first && shellView === "chat",
+    busy: !loaded || asks.length > 0 || props.starting || lead?.status === "working",
+    send: sendShell,
+    lastId: props.leadMessages.findLast((message) => message.kind !== "prompt")?.id ?? null,
+    newId: newId?.id ?? null,
+    cards: deckCount,
+    snapshot: props.snapshot,
+    refresh: props.onRefresh,
+    onFresh: (acted) => {
+      // A locked phone gets its messages only now: the divider goes in then, unless the owner is already reading.
+      const back = returned.current
+      returned.current = null
+      if (back !== null && !acted && newId?.id == null) showNewSince(back.seenAt, back.at)
+    },
+  })
+  // The Shell: one layer per space, behind the chat.
   const spaceView = useMemo(() => spaceRows({ spaces: props.spaces, agents: props.agents, asks: props.asks, decisions, deskId: props.deskId }), [props.spaces, props.agents, props.asks, decisions, props.deskId])
   // Done today is worked out again each minute, not on every render.
   const minute = Math.floor(props.now / 60_000)

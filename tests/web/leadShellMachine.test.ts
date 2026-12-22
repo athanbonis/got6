@@ -13,6 +13,12 @@ test("lead shell: the header button brings the shell forward and back", () => {
   expect(run(["headerButton", "tapShell", "headerButton"])).toBe("chat")
 })
 
+test("lead shell: idle time brings the shell forward, never back and never out of the rings", () => {
+  expect(run(["idle"])).toBe("shell")
+  expect(run(["idle", "idle"])).toBe("shell")
+  expect(nextView("exploded", "idle")).toBe("exploded")
+})
+
 test("lead shell: a tap on the shell opens the rings; a tap on the rings folds them", () => {
   expect(run(["headerButton", "tapShell"])).toBe("exploded")
   expect(run(["headerButton", "tapShell", "tapRings"])).toBe("shell")

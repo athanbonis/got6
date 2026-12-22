@@ -2,7 +2,7 @@
 
 export type ShellView = "chat" | "shell" | "exploded"
 
-export type ShellEvent = "headerButton" | "tapShell" | "tapRings" | "back" | "escape" | "openSpace" | "showRings"
+export type ShellEvent = "headerButton" | "idle" | "tapShell" | "tapRings" | "back" | "escape" | "openSpace" | "showRings"
 
 export const START_VIEW: ShellView = "chat"
 
@@ -10,6 +10,9 @@ export function nextView(view: ShellView, event: ShellEvent): ShellView {
   switch (event) {
     case "headerButton":
       return view === "chat" ? "shell" : "chat"
+    // The owner has been still a while (shellAfterIdle.ts): only ever brings the shell forward.
+    case "idle":
+      return view === "chat" ? "shell" : view
     case "tapShell":
       return view === "shell" ? "exploded" : view
     case "showRings":

@@ -901,6 +901,8 @@ export function App({ kept }: { kept?: KeptText } = {}) {
               onOpenSpaces={() => navigateTo({ view: "spaces" })}
               onOpenConversation={openConversation}
               onChanged={() => void refresh()}
+              snapshot={state}
+              onRefresh={refresh}
             />
           ) : route.view === "settings" ? (
             <SettingsPage target={settingsTarget} profile={{ name: myName, avatar: myAvatar, onSaveName, onChangeAvatar: () => setManage({ kind: "myAvatar" }), notifications: notifications.on, notificationsNote: notifications.note, onToggleNotifications: notifications.toggle, onOpenExtensions: () => setManage({ kind: "extensions" }) }} onOpenSpaces={() => navigateTo({ view: "spaces" })} onUpdateChecked={() => void refresh()} onBack={() => navigateTo({ view: "lead" })} kindFacts={state?.kindFacts ?? NO_KIND_FACTS} usage={state?.accounts ?? NO_ACCOUNTS} version={state?.update?.version ?? null} onLeadPicker={lead === undefined ? null : () => agentSwitches.onSwitchModel(lead)} />

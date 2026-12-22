@@ -12,6 +12,7 @@
 - Shell view: a project with no agent, plan or follow-up left keeps a faint mark saying what is left ("2 PRs to review", "PR in draft") until you say it is finished. Once all its PRs are merged it asks "Finished?": Finished takes the mark off until new work starts there (an agent, a plan or a new PR), Keep leaves it and asks again after another PR is merged. You can also mark it finished earlier, from its panel.
 - Shell view: tapping a mark opens a short panel where the cards sit: done steps folded to one line, then Now (each running step or agent, what it does and, when its step list says, how far it is), Next (queued steps in order, with what each waits on, then the lead's queued messages and follow-ups), Waiting on you, and Done today. A project with no plan lists its agents. Tapping a step opens its why, time, branch, PR and result, or the running agent's step checklist. Done today lists every job finished today in the project, also by agents ended, renamed or removed since, and after a restart; it opens by itself when nothing runs.
 - Shell view: tapping a project with a card for you goes straight to the card; a second tap opens its panel. Each row under Waiting on you opens its own card, or the project's first card when that one is gone. A plan step waiting on your OK has Approve, Not now and Ask why in the panel, and Open goes to the project's messages.
+- Shell view: after 3 minutes without a touch, key or scroll on the Lead page, the shell comes to the front by itself. Never while you write, record, listen, select text or have something open, while the lead is working or asks for permission, or with a message you have not read. Back to chat, Esc or just typing brings the chat back.
 
 ### Changed
 
@@ -23,6 +24,7 @@
 
 ### Fixed
 
+- Shell view: Back to chat keeps your place in the chat when you had scrolled up with a Decision card open, instead of jumping to the end.
 - Phone: a long second or later option on a Decision card wraps inside the card instead of running off its edge, in the chat and in the shell view.
 - The lead is told, once, when a plan step starts waiting for your OK, and its status lists the step under "Needs the owner" until you answer.
 - Model picker: the picked effort shows a full outline, first and last segments too.

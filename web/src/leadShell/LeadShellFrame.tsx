@@ -63,7 +63,7 @@ export function LeadShellFrame(props: Props) {
   const reduce = useReducedMotion()
   // The frame goes away (the first-run page): the next one starts at the chat.
   useEffect(() => () => send("back"), [send])
-  // Focus that was in the hidden rail goes to the button that brings the rail back.
+  // Focus that was in the hidden rail or the chat goes to the button that brings them back.
   const shellButton = useRef<HTMLButtonElement>(null)
   const forward = shellForward(view)
   const last = useRef({ forward, w: 0 })
@@ -75,7 +75,7 @@ export function LeadShellFrame(props: Props) {
     last.current = { forward, w }
     if (was.forward === forward) return
     if (forward) {
-      if (document.activeElement?.closest(".lead-rail[hidden]")) shellButton.current?.focus()
+      if (document.activeElement?.closest(".lead-rail[hidden], .ls-chat")) shellButton.current?.focus()
       // The chat keeps its width while it is behind, so its lines do not wrap again as it fades.
       if (was.w > 0 && was.w !== w) frame.style.setProperty("--ls-chat-w", `${was.w}px`)
       else frame.style.removeProperty("--ls-chat-w")
@@ -113,8 +113,18 @@ export function LeadShellFrame(props: Props) {
   const { deckBox } = props
   useLayoutEffect(() => {
     if (deckBox === null) return
-    const to = cardsOn ? slot.current : host.current?.querySelector(".deck-anchor")
-    if (to && deckBox.parentElement !== to) to.appendChild(deckBox)
+    const place = host.current?.querySelector<HTMLElement>(".deck-anchor")
+    const to = cardsOn ? slot.current : place
+    if (!to || deckBox.parentElement === to) return
+    const feed = host.current?.querySelector<HTMLElement>(".feed")
+    const was = { top: feed?.scrollTop ?? 0, h: feed?.clientHeight ?? 0 }
+    to.appendChild(deckBox)
+    place?.removeAttribute("style")
+    if (!cardsOn || !place || !feed) return
+    // The deck's room in the chat stays empty while it is away, so the chat keeps its scroll position.
+    place.style.cssText = "display: block; flex: none"
+    place.style.height = `${Math.max(0, feed.clientHeight - was.h)}px`
+    feed.scrollTop = was.top
   })
   const [done, setDone] = useState(false)
   const before = useRef(props.deckCount)
