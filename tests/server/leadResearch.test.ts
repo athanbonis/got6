@@ -1,3 +1,4 @@
+import path from "node:path"
 import { describe, expect, it } from "vitest"
 import { DEFAULT_BUDGET, tokensPerUsd } from "../../src/shared/research.js"
 import { priceOfAlias } from "../../src/shared/prices.js"
@@ -12,6 +13,9 @@ const SNAP = {
   spaces: [{ id: "w1", label: "shop" }],
   agents: [{ paneId: "p-res", name: "researcher-1", cwd: "/work/shop", workspaceId: "w1" }],
 } as unknown as EngineSnapshot
+
+// Where the notes are, with this system's slashes.
+const NOTES = path.join("/work/shop", "research/add-saved-carts.md")
 
 function setup(options: { preset?: string; armed?: boolean; login?: boolean; notes?: string | null } = {}) {
   let snap = SNAP
@@ -102,7 +106,7 @@ describe("leadResearch", () => {
     expect(starts).toHaveLength(2)
     expect(starts[1]).toMatchObject({ name: "web-builder" })
     expect(starts[1]?.task).toContain("- found: keep carts 30 days")
-    expect(starts[1]?.task).toContain("/work/shop/research/add-saved-carts.md")
+    expect(starts[1]?.task).toContain(NOTES)
     expect(starts[1]?.task).not.toContain("partial")
     expect(store.data().runs[0]).toMatchObject({ phase: "building", end: "done", spent: { usd: 0.4 } })
   })
@@ -159,7 +163,7 @@ describe("leadResearch", () => {
     await settle()
     expect(store.data().runs[0]).toMatchObject({ more: false, end: "done" })
     expect(sends[1]?.agent).toBe("p-2")
-    expect(sends[1]?.text).toContain("research/add-saved-carts.md")
+    expect(sends[1]?.text).toContain(NOTES)
   })
 })
 
